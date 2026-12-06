@@ -1,0 +1,76 @@
+"""Throwaway local stack for iOS Simulator checks: a SQLite file with eight habits and three
+weeks of entries, plus a dev token signed with a local secret. Refuses to run unless
+DATABASE_URL is a SQLite URL, because it drops every table first.
+
+    cd api
+    export DATABASE_URL=sqlite:////tmp/pozzy-ios.db RUN_SCHEDULER=0 \
+           SUPABASE_JWT_SECRET=local-dev-secret-not-production-000000000
+    PYTHONPATH=. .venv/bin/python scripts/local_ios_stack.py > /tmp/pozzy-dev-token
+    .venv/bin/flask --app app run --port 5055
+
+Then run the app or the UI tests against it (see ios/PozzyUITests/TodayFlowUITests.swift):
+    TEST_RUNNER_POZZY_API_BASE=http://127.0.0.1:5055 TEST_RUNNER_POZZY_DEV_TOKEN=$(cat /tmp/pozzy-dev-token) \
+      xcodebuild -project ios/Pozzy.xcodeproj -scheme Pozzy -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test
+The token is printed on stdout; everything else goes to stderr.
+"""
+import os
+import random
+import sys
+import time
+from datetime import timedelta
+
+if not os.environ.get("DATABASE_URL", "").startswith("sqlite"):
+    sys.exit("Refusing: DATABASE_URL must be a sqlite URL. This script drops every table.")
+
+import jwt  # noqa: E402
+
+from app import create_app  # noqa: E402
+from app.extensions import db  # noqa: E402
+from app.models import Area  # noqa: E402
+from app.modules.trackers import service  # noqa: E402
+from app.utils.dates import today_local  # noqa: E402
+from seeds import seed  # noqa: E402
+
+app = create_app()
+if not str(app.config["SQLALCHEMY_DATABASE_URI"]).startswith("sqlite"):
+    sys.exit("Refusing: the app resolved a non-sqlite database.")
+
+with app.app_context():
+    db.drop_all()
+    db.create_all()
+    seed()
+    areas = {a.name: a.id for a in db.session.query(Area).all()}
+    habits = [
+        dict(name="Gym", type="daily_bool", schedule="weekdays", schedule_days=0b0010101, icon="barbell", area_id=areas["Health"]),
+        dict(name="Read 20 pages", type="daily_bool", icon="book", area_id=areas["Personal"]),
+        dict(name="Meditate", type="daily_bool", icon="brain", area_id=areas["Health"], reminder_time="07:30"),
+        dict(name="Water", type="numeric", target_value=2, target_period="day", unit="L", icon="drop", area_id=areas["Health"]),
+        dict(name="Deep work", type="duration", target_value=90, target_period="day", icon="timer", area_id=areas["Work"]),
+        dict(name="Run", type="weekly_count", target_value=3, target_period="week", icon="run", area_id=areas["Health"]),
+        dict(name="Sauna", type="daily_bool", schedule="every_n_days", schedule_n=3, icon="sauna", area_id=areas["Health"]),
+        dict(name="Duolingo", type="daily_bool", icon="language", area_id=areas["Study"]),
+    ]
+    rnd = random.Random(7)
+    today = today_local()
+    for i, fields in enumerate(habits):
+        tracker = service.create_tracker({**fields, "sort_order": i})
+        for k in range(21, 0, -1):
+            day = today - timedelta(days=k)
+            if rnd.random() < 0.75:
+                if tracker.type == "daily_bool":
+                    service.upsert_entry(tracker, day, 1)
+                elif tracker.type == "weekly_count":
+                    if rnd.random() < 0.45:
+                        service.upsert_entry(tracker, day, 1)
+                else:
+                    service.upsert_entry(tracker, day, round((tracker.target_value or 1) * rnd.choice([0.5, 1, 1, 1.2]), 1))
+            elif rnd.random() < 0.2:
+                service.upsert_entry(tracker, day, 0, "travel", "skipped")
+    trackers = service.list_trackers()
+    service.upsert_entry(trackers[1], today, 1, "On the train")
+    service.upsert_entry(trackers[3], today, 1.5)
+    print(f"seeded {len(trackers)} habits, today {today}", file=sys.stderr)
+
+    claims = {"sub": "00000000-0000-0000-0000-000000000001", "email": "dev@local", "aud": "authenticated",
+              "role": "authenticated", "exp": int(time.time()) + 7 * 86400}
+    print(jwt.encode(claims, app.config["SUPABASE_JWT_SECRET"], algorithm="HS256"))

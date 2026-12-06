@@ -100,6 +100,14 @@ def test_top_emails_excludes_handled(client, headers, server, monkeypatch):
     assert items[0]["priority"] <= items[-1]["priority"]
 
 
+def test_top_emails_without_limit_uses_the_setting(client, headers, server, monkeypatch):
+    _seed(server, monkeypatch)
+    items = client.get("/api/mail/top", headers=headers).get_json()["data"]
+    assert len(items) == 5  # mail_top_count defaults to 5; this returned 1 before the fix
+    assert len(client.get("/api/mail/top?limit=2", headers=headers).get_json()["data"]) == 2
+    assert len(client.get("/api/mail/top?limit=abc", headers=headers).get_json()["data"]) == 5
+
+
 def test_task_from_email_uses_tasks_service_and_is_idempotent(client, headers, server, monkeypatch, areas):
     rows = _seed(server, monkeypatch)
     email = rows[101]

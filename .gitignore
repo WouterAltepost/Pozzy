@@ -10,3 +10,9 @@ web/dist/
 .pytest_cache/
 .env.local
 *.local
+ios/Config/Secrets.xcconfig
+ios/build/
+ios/DerivedData/
+*.xcuserstate
+xcuserdata/
+*.p8

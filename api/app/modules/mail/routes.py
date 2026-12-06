@@ -63,8 +63,11 @@ def counts():
 @bp.get("/top")
 @require_auth
 def top():
+    # No limit means the Settings value (mail_top_count). The old expression clamped a missing
+    # limit to 1 before the fallback could apply, so the widget only ever showed one email.
+    raw = request.args.get("limit")
     try:
-        limit = max(1, min(int(request.args.get("limit", 0) or 0), 20)) or None
+        limit = max(1, min(int(raw), 20)) if raw else None
     except ValueError:
         limit = None
     return ok([e.to_dict() for e in service.top_emails(limit)])

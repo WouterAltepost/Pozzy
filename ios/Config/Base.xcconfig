@@ -1,0 +1,34 @@
+// Build settings for the Pozzy app target. Values that differ per machine or are not for git
+// (API base, Supabase URL and anon key) come from Secrets.xcconfig, which is gitignored.
+// Copy Secrets.example.xcconfig to Secrets.xcconfig and fill it in.
+#include? "Secrets.xcconfig"
+
+PRODUCT_NAME = Pozzy
+PRODUCT_BUNDLE_IDENTIFIER = com.wouteraltepost.pozzy
+DEVELOPMENT_TEAM = 9752MHU3V4
+CODE_SIGN_STYLE = Automatic
+
+// MARKETING_VERSION is the version people see. CURRENT_PROJECT_VERSION is the build number;
+// scripts/testflight.sh overrides it on every upload so App Store Connect accepts the build.
+MARKETING_VERSION = 1.1
+CURRENT_PROJECT_VERSION = 1
+
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_FILE = Config/Info.plist
+INFOPLIST_KEY_CFBundleDisplayName = Pozzy
+INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait
+TARGETED_DEVICE_FAMILY = 1
+
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
+ENABLE_PREVIEWS = YES
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
+
+SWIFT_VERSION = 6.0
+SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
+SWIFT_APPROACHABLE_CONCURRENCY = YES
+SWIFT_EMIT_LOC_STRINGS = YES

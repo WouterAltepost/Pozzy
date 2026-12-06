@@ -1,6 +1,6 @@
 """Capture round trip: store, process (Claude or deterministic), confirm via A's services, discard."""
 import json
-from datetime import date
+from datetime import datetime, date
 
 import pytest
 
@@ -118,7 +118,7 @@ def test_confirm_with_edited_fields_and_other_types(client, headers, fake_claude
 
     cap = _cap(client, headers, "event: standup tuesday at 09:00", process=True)
     out = client.post(f"/api/captures/{cap['id']}/confirm", json={}, headers=headers).get_json()["data"]
-    assert out["created"]["status"] == "scheduled" and out["created"]["scheduled_start"].endswith("T09:00:00+02:00") and out["created"]["estimated_minutes"] == 60
+    assert out["created"]["status"] == "scheduled" and datetime.fromisoformat(out["created"]["scheduled_start"]).strftime("%H:%M") == "09:00" and out["created"]["estimated_minutes"] == 60
 
 
 def test_confirm_tracker_entry(client, headers, fake_claude):

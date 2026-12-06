@@ -95,3 +95,17 @@ Devtools > Network: requests go to the api domain with `Authorization: Bearer` a
 - Changing the root directory in the dashboard triggers a deploy. The `npm error EBUSY ... node_modules/.vite` failure is not a race; it is `npm ci` colliding with Railpack's cache mount (see above).
 - Commits that only touch files outside `api/` or `web/` (docs) do not trigger deploys, because of the root directory setting.
 - The CLI link is stored per directory. `railway status` shows which project the folder points at; relink with `railway link -p pozzy`.
+
+## 4. iOS app (TestFlight)
+
+The iPhone app in `ios/` is not on Railway; it ships through TestFlight (plan section 0b). Commits under `ios/` trigger no Railway deploy.
+
+One time, in this order:
+1. Xcode > Settings > Accounts: sign in with the developer Apple ID (team `9752MHU3V4`). Or create an App Store Connect API key (Users and Access > Integrations, role Admin) and export `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_PATH`; keep the `.p8` outside the repo.
+2. `UPLOAD=0 ios/scripts/testflight.sh` once: archives, registers the bundle id `com.wouteraltepost.pozzy` and creates the profiles.
+3. App Store Connect > Apps > + > New App: iOS, any free name (the home screen shows "Pozzy" from the build either way), English, bundle id `com.wouteraltepost.pozzy`, SKU `pozzy`.
+4. TestFlight tab: create an internal group, add yourself. Install the TestFlight app on the iPhone.
+
+Every build: `ios/scripts/testflight.sh`. It archives with a fresh build number (`yyyymmddHHMM`) and uploads; the build shows in TestFlight after processing. Builds are internal only (no App Review) and expire after 90 days.
+
+`ios/Config/Secrets.xcconfig` (gitignored) holds the API base, Supabase URL and anon key; copy `Secrets.example.xcconfig`. `//` starts a comment in xcconfig, so URLs are written `https:/$()/host`.
