@@ -1,6 +1,6 @@
 # Pozzy (Personal Operating System) — v1 Plan
 
-Status: v1 built and deployed. Habit-first update 2026-10-19 (section 0). Last updated 2026-10-19.
+Status: v1 built and deployed. Habit-first update 2026-10-19 (section 0). Native iOS app started 2026-12-01 (section 0b, build order in 9b). Weekly check-in and report scoped 2026-12-06 (section 0c, milestone R1 in 9b). Last updated 2026-12-06.
 
 Owner: Wouter Altepost. Built with Claude Code. Deployed on Railway.
 
@@ -15,6 +15,70 @@ Wouter uses Pozzy almost only for habit tracking, so the app turned around that 
 - Stats per habit (`/trackers/:id`, `GET /api/trackers/<id>/stats`): current and best streak, last 30 days and all time rate, a 53 week heatmap, completion per month and weekday, history chart, notes.
 - Reminders: per habit `reminder_time`; job `habit_reminders` (every 5 min) sends a Web Push when the habit is due and still open, once per day. Devices subscribe in Settings (`push_subscriptions`). Needs `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`. On iPhone only from the installed home screen app.
 - Migration `j1000000habits`.
+
+## 0b. Native iOS app (2026-12-01)
+
+Wouter has an Apple Developer account and wants Pozzy as a real iPhone app on TestFlight. Decision: a native SwiftUI app with every module native, no web views. The web app stays for the desktop; the PWA keeps working but is no longer the phone target.
+
+- Location `ios/` in this monorepo: `Pozzy.xcodeproj` (folder-synchronised groups, so new Swift files need no project edit), sources in `ios/Pozzy/`, tests in `ios/PozzyTests/`, build settings in `ios/Config/*.xcconfig`.
+- Stack: SwiftUI, iOS 26 minimum, Swift 6 language mode with main actor default isolation, Swift Charts, no third party packages.
+- Same backend: the app only calls `/api/*` (Bearer JWT) and Supabase Auth (password grant and refresh over REST). Tokens live in the Keychain. No backend auth change; CORS does not apply to a native client.
+- Business logic stays in Flask. Due days, streaks, completion, rollover, scheduling and classification come from the API; Swift only formats and lays out. Hard rules 1 to 8 apply to the app as they do to Vue.
+- Config: `ios/Config/Secrets.xcconfig` (gitignored) holds `POZZY_API_BASE`, `POZZY_SUPABASE_URL`, `POZZY_SUPABASE_ANON_KEY`; `Secrets.example.xcconfig` is committed. Debug builds also read `POZZY_API_BASE` and `POZZY_DEV_TOKEN` from the launch environment so the Simulator can run against the local SQLite stack without touching production.
+- Identity: bundle id `com.wouteraltepost.pozzy`, team `9752MHU3V4`, automatic signing.
+- Distribution: TestFlight, internal testing only (no App Review). `ios/scripts/testflight.sh` archives with a fresh build number and uploads with an App Store Connect API key from the environment (`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_PATH`). A TestFlight build expires after 90 days, so upload at least that often.
+- Reminders move to APNs (milestone I3): the existing `habit_reminders` job also sends to registered iOS devices, so a habit ticked anywhere stops reminding. Web Push stays for the PWA.
+- Two clients from now on: a change to an API shape or a screen lands in both, or `docs/PROGRESS.md` says which client lags.
+
+## 0c. Weekly check-in and report (2026-12-06)
+
+Wouter wants a habit-centred weekly reflection: a short check-in on Sunday evening that asks why each habit went the way it did, a proper written report by email on Monday morning, and a history he can read back to see why some periods were more consistent than others. It replaces the old weekly review (6.11): the goal-centred snapshot, the Claude reflection and the next week goal draft go; `weekly_reviews` stays as the one row per week. Build order: milestone R1 in 9b.
+
+Flow
+- Sunday 20:00 the check-in opens for the week that ends that day. Until I3 the iPhone shows it as a card at the top of Today; from I3 an APNs push opens it. It stays open until the report is sent.
+- Check-in, iPhone first (web in R2), target under three minutes, saved as a draft on every change:
+  1. The week: stars 1 to 5; energy, sleep, stress and mood 1 to 5.
+  2. Context: tags (a default set plus every tag used before, custom allowed), one line on the week, one line on the weekend.
+  3. Habits: one card per habit with `ask_in_review` on. The card shows Monday to Sunday (done, missed, skipped, not due; Sunday still open can be ticked right there) and the flags Python found. Two rows of reason buttons, "Got in the way" and "Helped", plus a note. Skip notes from the week are prefilled.
+  4. Next week: was last week's intention kept (yes, partly, no), one thing for next week, anything else.
+  Submit marks it done; answers stay editable until the report is sent.
+- Monday 08:00 the report is generated, rendered as a PDF and emailed. Submitted later than that: it goes out right after Submit. Not submitted by Wednesday 20:00: it goes out without the check-in. One email per week.
+- Next week's intention shows on Today during the week.
+
+Flags (Python, `services/week_patterns.py`, deterministic and tested)
+- Slipped: any missed due day, two or more misses in a row, weekend drop-off (weekday due days done, weekend due days missed), week target missed, completion 20 or more points under the 4 week average, streak ended.
+- Went well: perfect week, 20 or more points over the 4 week average, best week in 8 weeks, streak record.
+- One card per habit listing all its flags, never one question per flag. Every switched-on habit gets a card, a plain week too, since context is the point.
+- Reason codes, fixed in code for v1. Got in the way: busy with study, busy with work, low energy, slept badly, sick or injured, travel, social plans, weather, forgot, no set time, chose to rest, other. Helped: fixed time slot, planned ahead, good energy, slept well, did it with someone, working towards something, routine now, quiet week, other. Default tags: exams, deadlines, busy at work, travel, holiday, sick, social week, family, going out, quiet week.
+
+Report
+- Python computes every number, grid and chart; Claude writes the text around them and never produces a number the tables show. Claude gets this week's stats and check-in plus the last 8 weeks of check-ins (stars, scores, tags, reasons, notes, completion), so it can name patterns across weeks and turn short answers into readable prose.
+- One to two A4 pages: headline and summary; the week at a glance (overall completion against last week and the 4 week average, stars, energy, sleep, stress, mood, tags); habit by habit (Monday to Sunday grid, done of due, streak, 12 week sparkline, a paragraph tying the pattern to his reasons); what worked and what got in the way; patterns over recent weeks; tasks and goals, short (done, overdue, weekly goals hit); last week's intention and next week's, with one concrete suggestion.
+- Prompt `docs/prompts/weekly_report.md` (replaces `weekly_review.md`), feature `weekly_report`, kill switch `ai_enabled.weekly_report`, smart tier, one call a week. AI off or the call fails: the same layout with the numbers and his answers word for word.
+- PDF: a Jinja HTML template rendered by WeasyPrint in `services/report_pdf.py`, charts as inline SVG built in Python. WeasyPrint needs Pango in the Railway image (Railpack apt packages): spike this first; ReportLab is the fallback. The apps show the PDF itself (QuickLook on iOS, a new tab on the web) instead of a second layout.
+- Email: Railway blocks outbound SMTP below the Pro plan, so the report goes through an HTTPS email API (Resend) from `integrations/email_send.py`: a short summary in the body, the PDF attached, to `REPORT_EMAIL_TO` (Wouter's personal Gmail, set in Railway only). Sender `Pozzy <onboarding@resend.dev>` until Wouter owns a domain; without one, Resend only delivers to the address the Resend account was made with, so that account uses the same Gmail. Subject, always the same fixed prefix so a Gmail filter can catch it: `Pozzy weekly report · Week 49 · 30 Nov to 6 Dec 2026` (ISO week number, Monday to Sunday), with ` (no check-in)` appended when it went out at the Wednesday cutoff. Attachment `Pozzy-weekly-report-2026-W49.pdf`. This is the only email Pozzy sends; the IMAP client stays read-only (hard rule 8). The mail sync skips classifying the report email.
+
+History
+- Weekly review becomes the archive: one row per week (stars, completion, tags, the week line); tapping a week opens its PDF.
+- Habit page, "Why" section: counts of the "got in the way" and "helped" reasons for that habit (last 3 months and all time) and the notes per week.
+- Habit page, consistency chart: each week is tappable and shows that week's tags, stars and reasons for this habit, so a dip explains itself.
+- Later if wanted: completion per tag across all weeks, search through answers.
+
+Data (one migration)
+- `trackers.ask_in_review` boolean, default false; a switch in the habit editor.
+- `weekly_reviews` gains `rating`, `energy`, `sleep`, `stress`, `mood` (smallint 1 to 5), `tags` (JSON list), `week_note`, `weekend_note`, `intent_next`, `intent_kept` (yes, partly, no), `other_note`, `checkin_submitted_at`, `report_json`, `report_source` (claude, deterministic), `report_generated_at`, `report_sent_at`. `stats_json` holds the snapshot the report used. `reflection`, `notes`, `next_week_focus` and `finalized` stay for earlier rows and are no longer written.
+- New table `review_habit_answers`: `week_start`, `tracker_id`, `flags` (JSON, as shown when answered), `blockers` and `helpers` (JSON lists of reason codes), `note`, timestamps; unique (`week_start`, `tracker_id`); RLS on.
+
+API (`reviews` blueprint)
+- `GET /api/reviews` archive rows. `GET /api/reviews/<week>/checkin`: habit cards with flags, prefilled notes, saved answers, last week's intention, reason codes, tag suggestions. `PUT /api/reviews/<week>/checkin` saves a draft; `submit: true` submits. `GET /api/reviews/<week>/report.pdf`. `POST /api/reviews/<week>/report` regenerates, with `send` to email it again.
+- `GET /api/trackers/<id>/reasons` for the Why section; the habit stats series carries each week's tags, stars and reasons.
+- Removed: `generate`, `refresh-stats` and `finalize` on reviews, and the `weekly_review_draft` job.
+
+Jobs
+- `weekly_checkin_open`, Sunday 20:00: creates the week row; from I3 sends the push. Idempotent.
+- `weekly_report`, every 15 minutes, acts only between Monday 08:00 and Wednesday 20:00 on the week before: sends when submitted and not sent yet, and at the Wednesday cutoff sends without the check-in. `report_sent_at` keeps it to one email.
+
+Settings: the kill switch and "Email the weekly report" on or off. Env: `RESEND_API_KEY`, `REPORT_EMAIL_FROM`, `REPORT_EMAIL_TO`.
 
 ## 1. What Pozzy is
 
@@ -184,6 +248,8 @@ Courses with period and ECTS. Deadlines per course; creating a deadline auto-cre
 Markdown notes with area and tags, pinned notes on top. Deliberately minimal; not a second brain.
 
 ### 6.11 Weekly review
+Replaced by the weekly check-in and report on 2026-12-06 (section 0c); the text below describes v1 until R1 ships.
+
 Sunday 18:00 job computes the stats snapshot: goals hit/missed, three-do completion rate, tracker completion per tracker, hours per area vs target, tasks done, tasks rolled, emails handled. Claude writes a short reflection from the snapshot and drafts next week's goals from open tasks and deadlines. Wouter edits, adds his own notes, and finalises. Finalising creates next week's `weekly_goals`.
 
 ### 6.12 Settings
@@ -198,7 +264,9 @@ Working window, timezone, hour targets per area, calendar and mail accounts (add
 | three_do_rollover | daily 00:05 |
 | deadline_urgency | daily 00:10 (flip urgent on tasks with due_date within 3 days) |
 | daily_briefing | daily 07:00 |
-| weekly_review_draft | Sunday 18:00 |
+| weekly_review_draft | Sunday 18:00 (removed in R1) |
+| weekly_checkin_open | Sunday 20:00 (from R1, section 0c) |
+| weekly_report | every 15 min, acts Monday 08:00 to Wednesday 20:00 (from R1, section 0c) |
 | ai_cost_rollup | daily 23:55 |
 | habit_reminders | every 5 min (Web Push for due, open habits at their reminder time) |
 
@@ -220,15 +288,26 @@ REST, JSON, all under `/api`. One blueprint per module: `auth` (verify), `tasks`
 8. Weekly review job and page.
 9. PWA manifest + service worker, mobile layout pass. Telegram bot (v2 start).
 
+## 9b. iOS build order (2026-12-01, reordered 2026-12-02)
+
+Each milestone ends with a TestFlight build Wouter uses on his phone. Finish and upload one before starting the next. On 2026-12-02 Wouter chose one big second build with every module reachable instead of one module group per build.
+
+1. I1 Foundation and Today (done, TestFlight 2026-12-02): Xcode project, config, sign in, API client, Today, app icon, TestFlight script.
+2. I2 Everything native: tab bar (Today, Habits, Overview, More); Habits complete (list, habit page with stats and Swift Charts, editor); a first native pass of every other module behind More (Agenda, Tasks, Goals, Weekly review, Mail, Hours, Capture, Study, Notes, Settings) and Overview: lists, details, create, edit, delete and the main actions. What a first pass leaves out is listed per module in `docs/PROGRESS.md`.
+3. R1 Weekly check-in and report (added 2026-12-06, section 0c; ahead of I3 because Wouter wants it soon and nothing live depends on I3). In this order: spike WeasyPrint on Railway and a Resend test email; migration, flags and check-in API with tests; report (prompt, PDF, email) and both jobs; iPhone check-in, Today card, archive with the PDF, habit page Why section and tappable chart weeks, editor switch; web minimum (archive with the PDF replaces the old review page, editor switch). Deploy, TestFlight, then one real Sunday to Monday cycle before calling it done. The web lags on the check-in form, Why section and chart weeks until R2.
+4. I3 Reminders and widget: APNs device registration (migration), `habit_reminders` sends to iOS, `weekly_checkin_open` sends the Sunday 20:00 push, home screen widget with check off through App Intents, shared Keychain through an App Group.
+5. I4 Depth pass: the items each module's first pass left out, in the order Wouter picks.
+6. R2 Web check-in: the check-in form, Why section and tappable chart weeks on the web, so the week can be done from the desktop. May ride along with I4.
+
 ## 10. Things Wouter must provide before building
 
 Supabase project (URL, anon key, service key, Postgres connection string). Anthropic API key. Apple app-specific password and Apple ID email. App passwords for the three Gmail accounts and the Workspace account (each needs 2-step verification enabled). Railway project with two services. Decide the domain (e.g. pozzy.up.railway.app is fine for v1).
 
-Env vars: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_JWT_SECRET`, `ANTHROPIC_API_KEY`, `ICLOUD_USERNAME`, `ICLOUD_APP_PASSWORD`, `MAIL_ACCOUNTS_JSON` (or per-account vars), `SECRET_KEY`, `TZ=Europe/Amsterdam`. Habit reminders: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (generate with `api/scripts/vapid_keys.py`).
+Env vars: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_JWT_SECRET`, `ANTHROPIC_API_KEY`, `ICLOUD_USERNAME`, `ICLOUD_APP_PASSWORD`, `MAIL_ACCOUNTS_JSON` (or per-account vars), `SECRET_KEY`, `TZ=Europe/Amsterdam`. Habit reminders: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (generate with `api/scripts/vapid_keys.py`). Weekly report (R1): `RESEND_API_KEY`, `REPORT_EMAIL_FROM`, `REPORT_EMAIL_TO`.
 
 ## 11. Explicitly out of v1
 
-Sending or replying to email. Gmail API and labels. Telegram bot (input and notifications). Shared use or multi-user. Trading 212 or finance widgets. Native iOS app. Offline-first PWA sync. Recurring tasks (use trackers for recurring habits; recurring tasks are v2).
+Sending or replying to email (one exception since 2026-12-06: the weekly report PDF to Wouter's own address, section 0c). Gmail API and labels. Telegram bot (input and notifications). Shared use or multi-user. Trading 212 or finance widgets. Offline-first PWA sync. (Native iOS app: moved into scope on 2026-12-01, section 0b.) Recurring tasks (use trackers for recurring habits; recurring tasks are v2).
 
 ## 12. Open risks
 

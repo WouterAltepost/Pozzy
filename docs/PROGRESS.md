@@ -1,5 +1,46 @@
 # Pozzy progress
 
+## Weekly check-in and report scoped, 2026-12-06 (nothing built)
+
+Wouter wants a Sunday 20:00 check-in about his week and habits, a Claude-written report as a PDF by email on Monday 08:00, and a history to read back why some periods went better. Scoped in plan section 0c; milestone R1 sits ahead of I3 in 9b at his request (as soon as possible), R2 brings the check-in to the web. CLAUDE.md hard rule 8 now names the report as the one email Pozzy sends.
+
+Decisions: replaces the old weekly review (goal drafting goes); reason buttons plus notes; every flag Python can find, on good weeks too; only habits switched on get a card; energy, sleep, stress and mood per week; Claude writes a 1 to 2 page report from Python's numbers; history is the archive of PDFs, a Why section per habit and tappable weeks on the habit chart. Email through Resend, because Railway blocks SMTP below the Pro plan.
+
+Answered the same day: the report goes to his personal Gmail (address only in Railway env, not in the repo); subject format in plan 0c; I1 and I2 committed and pushed (deploys the mail top fix).
+
+Next: Wouter creates the Resend account with that Gmail and sets `RESEND_API_KEY`, `REPORT_EMAIL_FROM`, `REPORT_EMAIL_TO` in Railway (api service) and in `api/.env`. Then R1 starts with the WeasyPrint and Resend spike on Railway.
+
+## iOS I2: everything native, 2026-12-02 to 12-03 (on TestFlight as 1.1 build 202612031228; not committed)
+
+Wouter chose one big second build (plan 9b): tab bar plus every module native. The lead built the shell, the shared layer and Habits; five agents built the other modules in private copies against their own local APIs (integrations blanked) and copied their folders back.
+
+- Shell: `MainTabView` (Today, Habits, Overview, More), `MoreView` with `AppModule` (Agenda, Tasks, Goals, Weekly review, Mail, Hours, Capture, Study, Notes, Settings). Notes is hidden on the web since 2026-09-23 but kept here until Wouter says otherwise. Sign out moved to More. The lightning button on Today opens `CaptureComposerSheet`; a confirmed habit capture reloads Today and Habits.
+- Shared: `APIDate` (every datetime shape the API sends), `API` is `@Observable` with `getOptional`/`sendOptional`/`Ignored` and a 90 s timeout for Claude calls, `StoreHost`, `AreasStore`, `LoadErrorView`, `SymbolTile`. Toast fix: a cancelled timer no longer clears the toast. Conventions in `ios/CONVENTIONS.md`.
+- Habits: Habits tab (week grid with tappable days, consistency card with Swift Charts), habit page (tiles, heatmap, month and weekday bars, history, notes, archive, delete), editor sheet (create from Today and Habits), reorder.
+- Modules by agents, each with decoding tests and a UI flow test: Agenda and Hours; Mail and Notes; Study and Weekly review; Tasks, Goals and Capture; Overview and Settings. Left out of the first pass, for I4: Agenda week grid and AI plan, task drag board, do reordering and task linking, Hours "Skip all", Notes tables and images, Settings mail tag editing and the habit reminders switch, opening a specific linked task (links open the module).
+- Backend: `GET /api/mail/top` without `limit` returned 1 email instead of `mail_top_count` (the web widget too); fixed with a test. `tests/d/test_captures.py` hardcoded the summer offset and failed in winter; fixed. 236 pytest pass. Not deployed.
+- Verified: merged build has zero warnings; 114 unit tests pass; `AppSmokeUITests` opens every tab and module without a crash (screenshots looked at); Today and Habits UI flows pass; each agent's module flow passed in its own run (they need their own seeds, kept in the session scratchpad only). Not verified: real iCloud and Gmail data in the app, Claude-backed actions with AI on, everything on a physical phone.
+
+Next: Wouter installs 1.1 from TestFlight and uses it. Commit and push when he says so (the push deploys the mail top fix). Then I3 (APNs reminders and widget) or I4 (depth pass), his pick.
+
+Open API oddities found by the agents (I4): undoing a task completion keeps its hours log; captures `processed_at` stays null after process; the rule parser leaves "15 min urgent" in titles; do suggestions repeat do's already on that day; `POST /api/study/applications` with status interview or offer leaves `applied_at` empty; `GET /api/mail/accounts` writes to the database; the web Log time sheet says empty means no hours but the API logs the estimate; habit ticks on Overview and Today only meet on reload.
+
+## iOS I1: native app foundation and Today, 2026-12-01 (on TestFlight as build 202612022148 on 2026-12-02, not committed)
+
+Wouter has an Apple Developer account: Pozzy becomes a native SwiftUI iPhone app, every module native, no web views (plan section 0b, iOS build order 9b). The web app stays for the desktop.
+
+- `ios/`: Xcode project with folder-synchronised groups (new Swift files need no project edit), iOS 26, Swift 6 with main actor default isolation, no packages. Bundle id `com.wouteraltepost.pozzy`, team `9752MHU3V4`. Config from gitignored `ios/Config/Secrets.xcconfig` (made from `web/.env.local` plus the Railway api URL). Accent `#4F6BFF`.
+- App icon: Icon Composer file `ios/Pozzy/AppIcon.icon` (iOS 26 Liquid Glass; the system derives dark, tinted and clear). The mark from `Branding/pozzy-new2.png` split by colour into three glass layers (white linework, gold diamond in its own front group, teal accents) on a navy automatic gradient. Checked on the Simulator home screen in light and dark.
+- Core: Supabase password sign in and token refresh over REST, session in the Keychain; `API` client unwraps the envelope and retries once with a fresh token on a 401; `Day` type on Europe/Amsterdam with Monday weeks. Debug builds take `POZZY_API_BASE` and `POZZY_DEV_TOKEN` from the launch environment.
+- Today (`Features/Habits`): ring, week strip with a ring per day and week arrows, due list, This week targets with progress bars, Not due as a disclosure row, one tap check (optimistic for yes/no habits), +1 for counts, Log for values; check-in sheet (done, not done, skip, value stepper, note, clear); swipe Done, Skip, Note; long press menu; Undo toast; pull to refresh; refresh on foreground and on a new day; haptics. Login screen; sign out in the account menu. No habit editor yet (I2).
+- Tests: 15 Swift Testing unit tests (`ios/PozzyTests`: Day, envelope decoding, formatting, the Today split). UI test `ios/PozzyUITests` taps through check off, undo, check-in sheet, swipe skip, Not due and catching up on Monday against the local stack; it skips itself without the `TEST_RUNNER_` variables. All green in light and dark on the iPhone 17 Pro Simulator. Bugs found that way and fixed: a section header button that never fired (now a disclosure row), "Skipped" wrapping, the first letter of the eyebrow clipped on a day change, decimals printed with a dot while the keypad used a comma.
+- Local stack: `api/scripts/local_ios_stack.py` seeds a SQLite file and prints a dev token signed with a local secret; it refuses any non-SQLite `DATABASE_URL`.
+- TestFlight: `ios/scripts/testflight.sh` (DEPLOY.md section 4). Wouter signed in to Xcode, created the App Store Connect app and the internal group on 2026-12-02; Xcode registered `com.wouteraltepost.pozzy` and the App Store profile (valid to 2027-11). Build 202612022148 uploaded, internal testing only.
+
+Next (Wouter): install build 202612022148 from TestFlight, sign in with the Pozzy account, use Today for a few days and note what feels off. After that, I2 (tab bar, Habits list, habit page with stats, editor).
+
+Not verified: haptics, gestures and sign in against the real Supabase account (the Simulator ran on the dev token only).
+
 ## iOS layer for the iPhone app, 2026-10-20 (not committed)
 
 Wouter: make the PWA look and feel like a native iOS app (no Apple Developer account, so no native build). Choices: iOS tab bar, San Francisco on the phone, every module. Applies only under 1024px; the desktop is unchanged (verified at 1440 on every route). Spec: docs/briefs/DESIGN.md "iOS layer".
