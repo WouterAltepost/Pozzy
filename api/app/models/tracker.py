@@ -2,7 +2,7 @@ import uuid
 from datetime import date
 from typing import Optional
 
-from sqlalchemy import Boolean, Date, Float, ForeignKey, Integer, String, Uuid
+from sqlalchemy import Boolean, Date, Float, ForeignKey, Integer, String, Uuid, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..extensions import db
@@ -36,6 +36,8 @@ class Tracker(BaseModel, db.Model):
     reminder_time: Mapped[Optional[str]] = mapped_column(String(5), nullable=True)
     # Day the reminder was last sent, so the job sends at most one per habit per day.
     last_reminded_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    # Gets a card in the Sunday check-in (plan 0c).
+    ask_in_review: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
 
     def to_dict(self) -> dict:
         return {
@@ -53,5 +55,6 @@ class Tracker(BaseModel, db.Model):
             "schedule_n": self.schedule_n,
             "icon": self.icon,
             "reminder_time": self.reminder_time,
+            "ask_in_review": bool(self.ask_in_review),
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }

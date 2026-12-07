@@ -48,6 +48,7 @@ Flow
 Flags (Python, `services/week_patterns.py`, deterministic and tested)
 - Slipped: any missed due day, two or more misses in a row, weekend drop-off (weekday due days done, weekend due days missed), week target missed, completion 20 or more points under the 4 week average, streak ended.
 - Went well: perfect week, 20 or more points over the 4 week average, best week in 8 weeks, streak record.
+- Thresholds as built: weekend drop-off when no weekend due day was done, at least one was missed, and 60% or more of the counted weekdays were done; averages need 2 earlier weeks, "best in 8" needs 4; a streak ending counts from 5 days or 2 weeks, a new best streak from 7 days or 3 weeks. Days before a habit started never count. Sunday stays "open" until the day is over.
 - One card per habit listing all its flags, never one question per flag. Every switched-on habit gets a card, a plain week too, since context is the point.
 - Reason codes, fixed in code for v1. Got in the way: busy with study, busy with work, low energy, slept badly, sick or injured, travel, social plans, weather, forgot, no set time, chose to rest, other. Helped: fixed time slot, planned ahead, good energy, slept well, did it with someone, working towards something, routine now, quiet week, other. Default tags: exams, deadlines, busy at work, travel, holiday, sick, social week, family, going out, quiet week.
 
@@ -64,13 +65,13 @@ History
 - Habit page, consistency chart: each week is tappable and shows that week's tags, stars and reasons for this habit, so a dip explains itself.
 - Later if wanted: completion per tag across all weeks, search through answers.
 
-Data (one migration)
+Data (migration `k1000000checkin`)
 - `trackers.ask_in_review` boolean, default false; a switch in the habit editor.
-- `weekly_reviews` gains `rating`, `energy`, `sleep`, `stress`, `mood` (smallint 1 to 5), `tags` (JSON list), `week_note`, `weekend_note`, `intent_next`, `intent_kept` (yes, partly, no), `other_note`, `checkin_submitted_at`, `report_json`, `report_source` (claude, deterministic), `report_generated_at`, `report_sent_at`. `stats_json` holds the snapshot the report used. `reflection`, `notes`, `next_week_focus` and `finalized` stay for earlier rows and are no longer written.
+- `weekly_reviews` gains `rating`, `energy`, `sleep`, `stress`, `mood` (smallint 1 to 5), `tags` (JSON list), `week_note`, `weekend_note`, `intent_next`, `intent_kept` (yes, partly, no), `other_note`, `checkin_submitted_at`, `report_json`, `report_source` (claude, deterministic), `report_generated_at`, `report_sent_at`, `report_email_id` (Resend id). `stats_json` holds the snapshot the report used. `reflection`, `notes`, `next_week_focus` and `finalized` stay for earlier rows and are no longer written.
 - New table `review_habit_answers`: `week_start`, `tracker_id`, `flags` (JSON, as shown when answered), `blockers` and `helpers` (JSON lists of reason codes), `note`, timestamps; unique (`week_start`, `tracker_id`); RLS on.
 
 API (`reviews` blueprint)
-- `GET /api/reviews` archive rows. `GET /api/reviews/<week>/checkin`: habit cards with flags, prefilled notes, saved answers, last week's intention, reason codes, tag suggestions. `PUT /api/reviews/<week>/checkin` saves a draft; `submit: true` submits. `GET /api/reviews/<week>/report.pdf`. `POST /api/reviews/<week>/report` regenerates, with `send` to email it again.
+- `GET /api/reviews` archive rows. `GET /api/reviews/checkin`: the check-in a Today card should show right now (this week from Sunday 20:00, else last week until its report is sent or the cutoff passes), or null. `GET /api/reviews/<week>/checkin`: habit cards with flags, prefilled notes, saved answers, last week's intention, reason codes, tag suggestions. `PUT /api/reviews/<week>/checkin` saves a draft (any subset of fields); `submit: true` submits; 409 `checkin_locked` once the report is sent. `GET /api/reviews/<week>/report.pdf`. `POST /api/reviews/<week>/report` regenerates, with `send` to email it again.
 - `GET /api/trackers/<id>/reasons` for the Why section; the habit stats series carries each week's tags, stars and reasons.
 - Removed: `generate`, `refresh-stats` and `finalize` on reviews, and the `weekly_review_draft` job.
 

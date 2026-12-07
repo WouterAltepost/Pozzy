@@ -14,6 +14,7 @@ from .job_run import JobRun
 from .mail_account import MailAccount
 from .note import Note
 from .push_subscription import PushSubscription
+from .review_habit_answer import ReviewHabitAnswer
 from .setting import Setting
 from .task import Task
 from .tracker import Tracker
@@ -39,6 +40,7 @@ __all__ = [
     "MailAccount",
     "Note",
     "PushSubscription",
+    "ReviewHabitAnswer",
     "Setting",
     "Task",
     "Tracker",

@@ -8,7 +8,24 @@ Decisions: replaces the old weekly review (goal drafting goes); reason buttons p
 
 Answered the same day: the report goes to his personal Gmail (address only in Railway env, not in the repo); subject format in plan 0c; I1 and I2 committed and pushed (deploys the mail top fix).
 
-Next: Wouter creates the Resend account with that Gmail and sets `RESEND_API_KEY`, `REPORT_EMAIL_FROM`, `REPORT_EMAIL_TO` in Railway (api service) and in `api/.env`. Then R1 starts with the WeasyPrint and Resend spike on Railway.
+## R1 step 1: PDF and email spike, 2026-12-07 (deployed)
+
+Wouter made the Resend account with the report Gmail and set the three variables in Railway and the root `.env` (the app reads the repo root `.env`; the "api/.env" in that file's header is stale).
+
+- `integrations/email_send.py` (Resend over HTTPS, recipient fixed to `REPORT_EMAIL_TO`), `services/report_pdf.py` (WeasyPrint imported lazily, inline SVG sparklines), `modules/reviews/report.py` (subject, attachment name, sample), `templates/reports/sample.html` with Geist copied into the API, `api/railpack.json` (Pango, HarfBuzz subset, DejaVu), `scripts/report_email_smoke.py`. Locally `brew install pango` was needed.
+- Verified: 244 pytest pass (8 new); the sample renders locally (checked as an image: Geist in every weight, SVG stars and sparklines, page footer); Railway built with the apt packages; `railway ssh` ran the script in the live container, rendered the same 26 KB PDF and Resend accepted the email. Delivery to the inbox is for Wouter to confirm.
+
+Wouter confirmed: the test mail arrived and the PDF opens.
+
+## R1 step 2: migration, week flags, check-in API, 2026-12-07 (migration applied, deployed)
+
+- Migration `k1000000checkin` (applied to Supabase with Wouter's go; RLS on `review_habit_answers`, no anon/authenticated grants, all 9 habits start with the switch off): `trackers.ask_in_review`, the check-in and report columns on `weekly_reviews`, table `review_habit_answers`. Ran up, down, up on SQLite and `flask db check` saw no drift first.
+- `services/week_patterns.py`: day states (done, missed, skipped, off, open, future, before_start), the week rate, a one-line summary ("Done Mon to Thu, missed Fri to Sun") and the flags with thresholds as written in plan 0c.
+- `modules/reviews/checkin.py` and routes: `GET /api/reviews/checkin` (active check-in for the Today card), `GET` and `PUT /api/reviews/<week>/checkin` (drafts merge, submit, 409 once the report is sent), reason codes and tag suggestions. `ask_in_review` is settable on `/api/trackers`.
+- Tests: 260 pass (16 new: 9 on the flags, Wouter's gym example first; 7 on the API).
+- The old review endpoints (`generate`, `refresh-stats`, `finalize`) and the Sunday 18:00 job stay until the apps move to the new review (the iOS 1.1 and web review screens still call them).
+
+Next: R1 step 3, the report: Claude prompt `weekly_report.md`, the real PDF template, `weekly_checkin_open` and `weekly_report` jobs, retire the old job. Then step 4, the iPhone screens.
 
 ## iOS I2: everything native, 2026-12-02 to 12-03 (on TestFlight as 1.1 build 202612031228; not committed)
 

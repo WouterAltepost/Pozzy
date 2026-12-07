@@ -52,6 +52,8 @@ def _fields(body: dict, partial: bool) -> dict:
         out["schedule_n"] = parse_int(body, "schedule_n", min_value=2, max_value=60)
     if "icon" in body:
         out["icon"] = parse_str(body, "icon", max_len=40)
+    if "ask_in_review" in body:
+        out["ask_in_review"] = parse_bool(body, "ask_in_review", default=False)
     if "reminder_time" in body:
         value = parse_str(body, "reminder_time", max_len=5)
         if value and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
