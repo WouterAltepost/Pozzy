@@ -99,6 +99,24 @@ def classify_rules(batch: list[dict]) -> list[dict]:
     return [classify_rules_one(item) for item in batch]
 
 
+REPORT_SUBJECT_PREFIX = "pozzy weekly report"
+
+
+def _report_sender() -> str:
+    """The address the weekly report is sent from (plan 0c), lower case, or '' when unset."""
+    from flask import current_app
+
+    raw = str(current_app.config.get("REPORT_EMAIL_FROM") or "")
+    match = re.search(r"<([^>]+)>", raw)
+    return (match.group(1) if match else raw).strip().lower()
+
+
+def is_own_report(item: dict) -> bool:
+    """Pozzy's own weekly report landing in the inbox: filed by rule, never sent to Claude."""
+    sender = _report_sender()
+    return bool(sender) and (item.get("from_email") or "").lower() == sender and (item.get("subject") or "").lower().startswith(REPORT_SUBJECT_PREFIX)
+
+
 def build_batch(emails: list[Email]) -> list[dict]:
     """Input shape for claude_client.classify_emails (docs/AI_CONTRACTS.md, Stream C)."""
     return [
@@ -194,8 +212,11 @@ def classify_batch(emails: list[Email]) -> dict:
     if not emails:
         return {"claude": 0, "rules": 0}
     batch = build_batch(emails)
-    from_claude = call_claude(batch)
+    own = {item["id"] for item in batch if is_own_report(item)}
+    from_claude = call_claude([item for item in batch if item["id"] not in own])
     rules = {item["id"]: item for item in classify_rules(batch)}
+    for key in own:
+        rules[key] = {**rules[key], "category": "notification", "area": None, "priority": 4}
     area_ids = _area_ids()
     when = now_utc()
     counts = {"claude": 0, "rules": 0}

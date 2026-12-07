@@ -39,7 +39,14 @@ class FakeAnthropic:
         self.stop_reason = "end_turn"
         self.usage: dict = {}
         self.calls: list[dict] = []
+        self.options: list[dict] = []
         self.messages = FakeMessages(self)
+        self.beta = SimpleNamespace(messages=self.messages)
+
+    def with_options(self, **kwargs):
+        """Per-call overrides (timeout); recorded so tests can check them."""
+        self.options.append(kwargs)
+        return self
 
     @property
     def last(self) -> dict:

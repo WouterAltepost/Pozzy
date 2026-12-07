@@ -18,6 +18,8 @@ OPTIONAL_DEFAULTS = {
     "ANTHROPIC_API_KEY": None,
     "CLAUDE_MODEL_FAST": "claude-haiku-4-5",
     "CLAUDE_MODEL_SMART": "claude-sonnet-4-5",
+    # The weekly report (plan 0c): one call a week, written to be read, so the Opus tier.
+    "CLAUDE_MODEL_REPORT": "claude-opus-5-5",
     "ICLOUD_USERNAME": None,
     "ICLOUD_APP_PASSWORD": None,
     "ICLOUD_CALDAV_URL": "https://caldav.icloud.com",

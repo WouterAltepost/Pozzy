@@ -3,10 +3,11 @@
 Every Claude call in Pozzy goes through `_call` (CLAUDE.md rule 6):
 
 1. checks the feature kill switch in Settings `ai_enabled.<switch>`,
-2. resolves the model from CLAUDE_MODEL_FAST or CLAUDE_MODEL_SMART,
+2. resolves the model from CLAUDE_MODEL_FAST, CLAUDE_MODEL_SMART or CLAUDE_MODEL_REPORT,
 3. renders a named prompt template from app/prompts/<name>.md
    (docs/prompts/<name>.md links to the same file),
-4. sends one messages.create request,
+4. sends one messages.create request (optionally with an effort level, a longer
+   timeout, and the server-side refusal fallback on the beta endpoint),
 5. parses the reply as JSON and validates it with a pydantic schema,
 6. writes one `ai_calls` row with tokens and an estimated cost,
 7. returns the validated object, or None on any failure.
@@ -41,6 +42,7 @@ PRICES: dict[str, dict[str, Decimal]] = {
     "claude-sonnet-4-5": {"input": Decimal("3.00"), "output": Decimal("15.00"), "cache_write": Decimal("3.75"), "cache_read": Decimal("0.30")},
     "claude-sonnet-5": {"input": Decimal("2.00"), "output": Decimal("10.00"), "cache_write": Decimal("2.50"), "cache_read": Decimal("0.20")},
     "claude-opus-5": {"input": Decimal("5.00"), "output": Decimal("25.00"), "cache_write": Decimal("6.25"), "cache_read": Decimal("0.50")},
+    "claude-opus-5-5": {"input": Decimal("4.00"), "output": Decimal("20.00"), "cache_write": Decimal("5.00"), "cache_read": Decimal("0.20")},
 }
 PRICE_ALIASES = {
     "claude-haiku-4-5-20251001": "claude-haiku-4-5",
@@ -48,7 +50,9 @@ PRICE_ALIASES = {
 }
 MILLION = Decimal(1_000_000)
 
-TIER_CONFIG_KEY = {"fast": "CLAUDE_MODEL_FAST", "smart": "CLAUDE_MODEL_SMART"}
+TIER_CONFIG_KEY = {"fast": "CLAUDE_MODEL_FAST", "smart": "CLAUDE_MODEL_SMART", "report": "CLAUDE_MODEL_REPORT"}
+# Server-side refusal fallback: a declined request is re-run on a fallback model inside the same call.
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 
 class ClaudeCallError(Exception):
@@ -244,8 +248,14 @@ def _call(
     schema: type[BaseModel],
     max_tokens: int = 1024,
     cache_system: bool = False,
+    effort: str | None = None,
+    fallbacks: bool = False,
+    timeout: float | None = None,
 ) -> BaseModel | None:
-    """The one path to Anthropic. Returns a validated `schema` instance or None. Never raises."""
+    """The one path to Anthropic. Returns a validated `schema` instance or None. Never raises.
+
+    effort sets output_config.effort; fallbacks sends the request through the beta endpoint
+    with fallbacks="default"; timeout overrides the client's 60 s for this call only."""
     if not has_app_context():
         log.error("claude_client._call used outside an app context")
         return None
@@ -268,12 +278,22 @@ def _call(
         system_block: dict = {"type": "text", "text": standing_rules_block() + sections["system"]}
         if cache_system:
             system_block["cache_control"] = {"type": "ephemeral"}
-        response = client.messages.create(
-            model=model,
-            max_tokens=max_tokens,
-            system=[system_block],
-            messages=[{"role": "user", "content": render_user(sections["user"], payload)}],
-        )
+        request: dict = {
+            "model": model,
+            "max_tokens": max_tokens,
+            "system": [system_block],
+            "messages": [{"role": "user", "content": render_user(sections["user"], payload)}],
+        }
+        if effort:
+            request["output_config"] = {"effort": effort}
+        api = client.with_options(timeout=timeout) if timeout and hasattr(client, "with_options") else client
+        if fallbacks:
+            response = api.beta.messages.create(**request, betas=[FALLBACK_BETA], fallbacks="default")
+        else:
+            response = api.messages.create(**request)
+        served = getattr(response, "model", None)
+        if isinstance(served, str) and served:
+            model = served  # after a fallback the reply (and the bill) comes from another model
         usage = _usage_dict(response)
         stop = getattr(response, "stop_reason", None)
         if stop == "max_tokens":
@@ -586,3 +606,75 @@ def classify_emails(batch: list[dict]) -> list[dict] | None:
                 seen.add(cleaned["id"])
                 out.append(cleaned)
     return out if any_ok else None
+
+
+# --- weekly report (plan 0c) ----------------------------------------------------------
+
+
+class _ReportHabit(BaseModel):
+    habit_id: str
+    text: str
+
+
+class WeeklyReportAnswer(BaseModel):
+    headline: str
+    summary: str
+    habits: list[_ReportHabit] = []
+    what_worked: str = ""
+    what_got_in_the_way: str = ""
+    patterns: str = ""
+    body_and_mind: str = ""
+    tasks_and_goals: str = ""
+    next_week: str = ""
+
+
+_SPACED_DASH = re.compile(r"\s+[\u2013\u2014]\s+|\s*\u2014\s*")
+
+
+def _plain(text: str, limit: int) -> str:
+    """Trim and keep long dashes out of the report (Wouter's style rule); an en dash in a range reads 'to'."""
+    text = _SPACED_DASH.sub(", ", (text or "").strip())
+    return text.replace("\u2013", " to ")[:limit].strip()
+
+
+REPORT_TEXT_LIMITS = {
+    "headline": 160,
+    "summary": 2500,
+    "what_worked": 1500,
+    "what_got_in_the_way": 1500,
+    "patterns": 1500,
+    "body_and_mind": 1000,
+    "tasks_and_goals": 600,
+    "next_week": 1000,
+}
+
+
+def write_weekly_report(payload: dict) -> dict | None:
+    """The written part of the weekly report. Python owns every number; this returns prose only.
+
+    Habit paragraphs whose habit_id is not in payload["habits"] are dropped. None when the kill
+    switch is off, the call fails, or the headline or summary is empty: the caller then writes
+    the deterministic report. See docs/AI_CONTRACTS.md 'write_weekly_report'."""
+    answer = _call(
+        feature="weekly_report",
+        switch="weekly_report",
+        tier="report",
+        prompt="weekly_report",
+        payload=payload,
+        schema=WeeklyReportAnswer,
+        max_tokens=16000,
+        effort="high",
+        fallbacks=True,
+        timeout=300.0,
+    )
+    if answer is None or not answer.headline.strip() or not answer.summary.strip():
+        return None
+    allowed = {h["id"] for h in payload.get("habits", [])}
+    habits, seen = [], set()
+    for item in answer.habits:
+        if item.habit_id in allowed and item.habit_id not in seen and item.text.strip():
+            seen.add(item.habit_id)
+            habits.append({"habit_id": item.habit_id, "text": _plain(item.text, 1200)})
+    out = {key: _plain(getattr(answer, key), limit) for key, limit in REPORT_TEXT_LIMITS.items()}
+    out["habits"] = habits
+    return out

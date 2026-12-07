@@ -21,6 +21,7 @@ DEFAULTS: dict = {
         "capture": True,
         "weekly_review": True,
         "three_dos": True,
+        "weekly_report": True,
     },
     "hour_targets": {"Work": 960},
     # Stream A (local modules)
@@ -49,6 +50,8 @@ DEFAULTS: dict = {
     "ai_context": "",
     # Habits: push reminders on or off (each habit still needs its own reminder time).
     "habit_reminders": True,
+    # Weekly report (plan 0c): email the PDF on Monday. Off: the report is still written and kept.
+    "weekly_report_email": True,
 }
 
 

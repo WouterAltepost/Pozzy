@@ -1,0 +1,1 @@
+../../api/app/prompts/weekly_report.md

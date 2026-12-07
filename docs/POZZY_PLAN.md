@@ -55,7 +55,8 @@ Flags (Python, `services/week_patterns.py`, deterministic and tested)
 Report
 - Python computes every number, grid and chart; Claude writes the text around them and never produces a number the tables show. Claude gets this week's stats and check-in plus the last 8 weeks of check-ins (stars, scores, tags, reasons, notes, completion), so it can name patterns across weeks and turn short answers into readable prose.
 - One to two A4 pages: headline and summary; the week at a glance (overall completion against last week and the 4 week average, stars, energy, sleep, stress, mood, tags); habit by habit (Monday to Sunday grid, done of due, streak, 12 week sparkline, a paragraph tying the pattern to his reasons); what worked and what got in the way; patterns over recent weeks; tasks and goals, short (done, overdue, weekly goals hit); last week's intention and next week's, with one concrete suggestion.
-- Prompt `docs/prompts/weekly_report.md` (replaces `weekly_review.md`), feature `weekly_report`, kill switch `ai_enabled.weekly_report`, smart tier, one call a week. AI off or the call fails: the same layout with the numbers and his answers word for word.
+- Prompt `docs/prompts/weekly_report.md` (replaces `weekly_review.md`), feature `weekly_report`, kill switch `ai_enabled.weekly_report`, one call a week on its own model setting `CLAUDE_MODEL_REPORT` (default `claude-opus-5-5`, effort high, server-side refusal fallback), because the text is the product here. AI off or the call fails: the same layout with the numbers and his answers word for word; the plain text adds nothing the page already shows.
+- Layout as built: page 1 has the headline, tiles (completion with the 12 week line, stars and the four scores, tags), the summary, his own words and the habit grid; page 2 has a paragraph per habit with its flags and answers (habits without a paragraph get one line, only for flags the grid cannot show), what worked and what got in the way, patterns, body and mind, tasks and goals, and the Next week box. Two pages with nine habits and a full text; a long week can run to a third.
 - PDF: a Jinja HTML template rendered by WeasyPrint in `services/report_pdf.py`, charts as inline SVG built in Python. WeasyPrint needs Pango in the Railway image (Railpack apt packages): spike this first; ReportLab is the fallback. The apps show the PDF itself (QuickLook on iOS, a new tab on the web) instead of a second layout.
 - Email: Railway blocks outbound SMTP below the Pro plan, so the report goes through an HTTPS email API (Resend) from `integrations/email_send.py`: a short summary in the body, the PDF attached, to `REPORT_EMAIL_TO` (Wouter's personal Gmail, set in Railway only). Sender `Pozzy <onboarding@resend.dev>` until Wouter owns a domain; without one, Resend only delivers to the address the Resend account was made with, so that account uses the same Gmail. Subject, always the same fixed prefix so a Gmail filter can catch it: `Pozzy weekly report · Week 49 · 30 Nov to 6 Dec 2026` (ISO week number, Monday to Sunday), with ` (no check-in)` appended when it went out at the Wednesday cutoff. Attachment `Pozzy-weekly-report-2026-W49.pdf`. This is the only email Pozzy sends; the IMAP client stays read-only (hard rule 8). The mail sync skips classifying the report email.
 
@@ -73,13 +74,14 @@ Data (migration `k1000000checkin`)
 API (`reviews` blueprint)
 - `GET /api/reviews` archive rows. `GET /api/reviews/checkin`: the check-in a Today card should show right now (this week from Sunday 20:00, else last week until its report is sent or the cutoff passes), or null. `GET /api/reviews/<week>/checkin`: habit cards with flags, prefilled notes, saved answers, last week's intention, reason codes, tag suggestions. `PUT /api/reviews/<week>/checkin` saves a draft (any subset of fields); `submit: true` submits; 409 `checkin_locked` once the report is sent. `GET /api/reviews/<week>/report.pdf`. `POST /api/reviews/<week>/report` regenerates, with `send` to email it again.
 - `GET /api/trackers/<id>/reasons` for the Why section; the habit stats series carries each week's tags, stars and reasons.
-- Removed: `generate`, `refresh-stats` and `finalize` on reviews, and the `weekly_review_draft` job.
+- Removed in R1 step 3: the `weekly_review_draft` job. The old `generate`, `refresh-stats` and `finalize` endpoints go when the iPhone and web review screens move to the new review (step 4 and the web minimum).
 
 Jobs
 - `weekly_checkin_open`, Sunday 20:00: creates the week row; from I3 sends the push. Idempotent.
-- `weekly_report`, every 15 minutes, acts only between Monday 08:00 and Wednesday 20:00 on the week before: sends when submitted and not sent yet, and at the Wednesday cutoff sends without the check-in. `report_sent_at` keeps it to one email.
+- `weekly_report`, every 15 minutes, acts only between Monday 08:00 and Wednesday 20:00 on the week before: sends when submitted and not sent yet, and at the Wednesday cutoff sends without the check-in. `report_sent_at` keeps it to one email; it is also set when Settings `weekly_report_email` is off (the report is then kept, not mailed). A failed email is retried on the next run with the same text.
+- Weekly jobs name the day (`0 20 * * sun`): APScheduler 3 reads day-of-week 0 as Monday.
 
-Settings: the kill switch and "Email the weekly report" on or off. Env: `RESEND_API_KEY`, `REPORT_EMAIL_FROM`, `REPORT_EMAIL_TO`.
+Settings: kill switch `ai_enabled.weekly_report` and `weekly_report_email` (on by default). Env: `RESEND_API_KEY`, `REPORT_EMAIL_FROM`, `REPORT_EMAIL_TO`, optional `CLAUDE_MODEL_REPORT`.
 
 ## 1. What Pozzy is
 
@@ -265,9 +267,8 @@ Working window, timezone, hour targets per area, calendar and mail accounts (add
 | three_do_rollover | daily 00:05 |
 | deadline_urgency | daily 00:10 (flip urgent on tasks with due_date within 3 days) |
 | daily_briefing | daily 07:00 |
-| weekly_review_draft | Sunday 18:00 (removed in R1) |
-| weekly_checkin_open | Sunday 20:00 (from R1, section 0c) |
-| weekly_report | every 15 min, acts Monday 08:00 to Wednesday 20:00 (from R1, section 0c) |
+| weekly_checkin_open | Sunday 20:00 (section 0c) |
+| weekly_report | every 15 min, acts Monday 08:00 to Wednesday 20:00 (section 0c) |
 | ai_cost_rollup | daily 23:55 |
 | habit_reminders | every 5 min (Web Push for due, open habits at their reminder time) |
 

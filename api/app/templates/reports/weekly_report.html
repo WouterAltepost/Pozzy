@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ subject }}</title>
+<style>
+  @font-face {
+    font-family: 'Geist';
+    font-weight: 100 900;
+    src: url('fonts/geist-latin.woff2') format('woff2');
+  }
+  @page {
+    size: A4;
+    margin: 15mm 17mm 18mm;
+    @bottom-left { content: "Pozzy weekly report · Week {{ week_number }} · {{ written_by }}"; font: 400 7pt 'Geist', sans-serif; color: #8A8F9C; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 400 7pt 'Geist', sans-serif; color: #8A8F9C; }
+  }
+  * { box-sizing: border-box; }
+  body { font-family: 'Geist', 'DejaVu Sans', sans-serif; font-size: 9.2pt; line-height: 1.5; color: #15171C; margin: 0; }
+  p { margin: 0 0 2.4mm; }
+  .eyebrow { font-size: 7.4pt; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #4F6BFF; }
+  h1 { font-size: 22pt; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; margin: 1mm 0 0.3mm; }
+  h2 { font-size: 10.5pt; font-weight: 600; margin: 5.5mm 0 2mm; }
+  .sub { font-size: 10pt; color: #6B7080; }
+  .headline { font-size: 13.5pt; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; margin: 3.5mm 0 0; }
+  .notice { margin-top: 3mm; padding: 2.2mm 3.2mm; border-radius: 2mm; background: #F4F5F8; color: #4A4F5C; font-size: 8.5pt; }
+  .muted { color: #6B7080; }
+  .small { font-size: 8pt; }
+
+  .tiles { display: flex; gap: 3mm; margin-top: 4mm; }
+  .tile { flex: 1; border: 0.6pt solid #E3E5EC; border-radius: 2.5mm; padding: 2.5mm 3.2mm; }
+  .tile .label { font-size: 7.2pt; color: #6B7080; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 500; }
+  .tile .value { font-size: 18pt; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin-top: 0.8mm; }
+  .tile .line { font-size: 8pt; color: #6B7080; }
+  .up { color: #1F7A45; font-weight: 600; }
+  .down { color: #B42318; font-weight: 600; }
+  .scores { margin-top: 1.6mm; }
+  .score { display: flex; align-items: center; justify-content: space-between; font-size: 7.8pt; color: #6B7080; line-height: 1.7; }
+  .bar { display: inline-block; width: 2.6mm; height: 1.6mm; border-radius: 0.5mm; background: #E3E5EC; margin-left: 0.6mm; }
+  .bar.on { background: #4F6BFF; }
+  .tag { display: inline-block; font-size: 7.8pt; padding: 0.4mm 2mm; border-radius: 10mm; background: #EEF1FF; color: #3049D6; margin: 0 1.2mm 1.2mm 0; }
+
+  table.grid { width: 100%; border-collapse: collapse; }
+  .grid th { font-size: 7.2pt; font-weight: 500; color: #8A8F9C; text-align: center; padding: 0 0 1.8mm; }
+  .grid th.left, .grid td.left { text-align: left; }
+  .grid td { padding: 1.9mm 0; border-top: 0.6pt solid #EEF0F4; text-align: center; vertical-align: middle; }
+  .grid td.name { font-weight: 600; }
+  .grid td.name .sched { font-weight: 400; font-size: 7.2pt; color: #8A8F9C; margin-left: 1.5mm; }
+  .dot { display: inline-block; width: 3.1mm; height: 3.1mm; border-radius: 50%; vertical-align: middle; }
+  .dot.done { background: #4F6BFF; }
+  .dot.missed { border: 0.9pt solid #E5484D; }
+  .dot.skipped { background: #C9CCD6; }
+  .dot.open { border: 0.9pt dashed #8A8F9C; }
+  .dot.off { width: 1.3mm; height: 1.3mm; background: #E3E5EC; }
+  .num { font-variant-numeric: tabular-nums; }
+  .legend { margin-top: 1.5mm; font-size: 7pt; color: #8A8F9C; }
+  .legend.top { margin: -1mm 0 2mm; }
+  .legend .dot:first-child { margin-left: 0; }
+  .legend .dot { width: 2.2mm; height: 2.2mm; margin: 0 0.8mm 0 2.5mm; }
+
+  .habit { break-inside: avoid; padding: 2.6mm 0 0.6mm; border-top: 0.6pt solid #EEF0F4; }
+  .habit .title { font-weight: 600; font-size: 9.8pt; }
+  .habit .title .muted { font-weight: 400; font-size: 8pt; }
+  .chips { margin: 1mm 0 1.4mm; }
+  .chip { display: inline-block; font-size: 7.4pt; padding: 0.3mm 1.8mm; border-radius: 10mm; margin: 0 1mm 1mm 0; }
+  .chip.slipped { background: #FDECEC; color: #B42318; }
+  .chip.went_well { background: #E8F6EE; color: #1F7A45; }
+  .said { font-size: 8.2pt; color: #4A4F5C; margin-bottom: 1.8mm; }
+  .habit.compact { padding: 1.2mm 0 0.9mm; }
+  .habit.compact .chip { margin: 0 0 0 1.2mm; }
+  .grid td { padding: 1.5mm 0; }
+  .grid tr { break-inside: avoid; }
+  .grid td.name { line-height: 1.25; }
+  .said b { font-weight: 600; color: #15171C; }
+
+  .cols { display: flex; gap: 6mm; }
+  .cols > div { flex: 1; }
+  .block { break-inside: avoid; }
+  .next { break-inside: avoid; margin-top: 5.5mm; border: 0.6pt solid #E3E5EC; border-radius: 2.5mm; padding: 3.4mm 4mm; }
+  .next h2 { margin-top: 0; }
+  .quote { font-style: normal; color: #15171C; }
+  .words p { margin-bottom: 0.6mm; }
+  .words .k { display: inline-block; width: 24mm; color: #6B7080; font-size: 8pt; }
+</style>
+</head>
+<body>
+  {% macro star_row(n) -%}
+    <svg width="64" height="12" viewBox="0 0 64 12" xmlns="http://www.w3.org/2000/svg">
+      {%- for i in range(5) %}
+      <path transform="translate({{ i * 12.8 }},0.5)" d="M5.5 0.4 L6.9 3.8 L10.6 4.1 L7.8 6.5 L8.7 10.1 L5.5 8.2 L2.3 10.1 L3.2 6.5 L0.4 4.1 L4.1 3.8 Z" fill="{{ '#F5A524' if n and i < n else '#E3E5EC' }}"/>
+      {%- endfor %}
+    </svg>
+  {%- endmacro %}
+  {% macro paragraphs(items) -%}{% for p in items %}<p>{{ p }}</p>{% endfor %}{%- endmacro %}
+
+  <div class="eyebrow">Pozzy weekly report</div>
+  <h1>Week {{ week_number }}</h1>
+  <div class="sub">{{ range_label }}</div>
+  {% if not checkin_done %}<div class="notice">No check-in this week. This report is written from the numbers alone.</div>{% endif %}
+  <div class="headline">{{ headline }}</div>
+
+  <div class="tiles">
+    <div class="tile">
+      <div class="label">Completion</div>
+      <div class="value num">{{ overall.pct ~ "%" if overall.pct is not none else "n/a" }}</div>
+      <div class="line">
+        {% if overall.delta is not none %}<span class="{{ 'up' if overall.delta > 0 else ('down' if overall.delta < 0 else '') }}">{{ '+' if overall.delta > 0 }}{{ overall.delta }} points</span> on last week{% else %}No week before to compare{% endif %}
+      </div>
+      {% if overall.avg is not none %}<div class="line">4 week average {{ overall.avg }}%</div>{% endif %}
+      <div style="margin-top: 1.5mm">{{ overall.sparkline }}</div>
+    </div>
+    <div class="tile">
+      <div class="label">Your week</div>
+      {% if checkin.rating %}<div class="value">{{ star_row(checkin.rating) }}</div>{% else %}<div class="line" style="margin-top: 1.5mm">No rating</div>{% endif %}
+      <div class="scores">
+        {% for label, value in scores %}
+        <div class="score"><span>{{ label }}</span><span>{% for i in range(5) %}<span class="bar {{ 'on' if value and i < value }}"></span>{% endfor %}</span></div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="tile">
+      <div class="label">The week was</div>
+      <div style="margin-top: 2mm">
+        {% for t in checkin.tags %}<span class="tag">{{ t }}</span>{% else %}<span class="line">No tags</span>{% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <h2>Summary</h2>
+  {{ paragraphs(text.summary) }}
+
+  {% if checkin.week_note or checkin.weekend_note or checkin.other_note %}
+  <div class="block words">
+    <h2>In your own words</h2>
+    {% if checkin.week_note %}<p><span class="k">The week</span>“{{ checkin.week_note }}”</p>{% endif %}
+    {% if checkin.weekend_note %}<p><span class="k">The weekend</span>“{{ checkin.weekend_note }}”</p>{% endif %}
+    {% if checkin.other_note %}<p><span class="k">Anything else</span>“{{ checkin.other_note }}”</p>{% endif %}
+  </div>
+  {% endif %}
+
+  <h2>Habit by habit</h2>
+  <div class="legend top"><span class="dot done"></span>done<span class="dot missed"></span>missed<span class="dot skipped"></span>skipped<span class="dot open"></span>open<span class="dot off"></span>not due</div>
+  <table class="grid">
+    <thead>
+      <tr>
+        <th class="left">Habit</th>
+        {% for d in weekday_letters %}<th>{{ d }}</th>{% endfor %}
+        <th>Done</th><th>Streak</th><th>12 weeks</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for h in habits %}
+      <tr>
+        <td class="left name">{{ h.name }}<span class="sched">{{ h.schedule }}</span></td>
+        {% for s in h.dot_days %}<td><span class="dot {{ s }}"></span></td>{% endfor %}
+        <td class="num">{{ h.done_label }}</td>
+        <td class="num">{{ h.streak }}</td>
+        <td>{{ h.sparkline }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% for h in habits if h.text or h.notable_flags or (h.answer and (h.answer.blockers or h.answer.helpers or h.answer.note)) %}
+  {% if loop.first %}<h2>What happened</h2>{% endif %}
+  {% set detail = h.text or (h.answer and (h.answer.blockers or h.answer.helpers or h.answer.note)) %}
+  <div class="habit {{ '' if detail else 'compact' }}">
+    <div class="title">{{ h.name }} <span class="muted">· {{ h.summary }}</span>{% if not detail %}{% for f in h.notable_flags %}<span class="chip {{ f.kind }}">{{ f.text }}</span>{% endfor %}{% endif %}</div>
+    {% if detail and h.flags %}<div class="chips">{% for f in h.flags %}<span class="chip {{ f.kind }}">{{ f.text }}</span>{% endfor %}</div>{% endif %}
+    {{ paragraphs(h.text) }}
+    {% if h.answer and (h.answer.blockers or h.answer.helpers or h.answer.note) %}
+    <div class="said">
+      {% if h.answer.blockers %}<b>Got in the way:</b> {{ h.answer.blockers | join(', ') }}. {% endif %}
+      {% if h.answer.helpers %}<b>Helped:</b> {{ h.answer.helpers | join(', ') }}. {% endif %}
+      {% if h.answer.note %}<b>You wrote:</b> “{{ h.answer.note }}”{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+
+  {% if text.what_worked or text.what_got_in_the_way %}
+  <div class="cols block">
+    <div>{% if text.what_worked %}<h2>What worked</h2>{{ paragraphs(text.what_worked) }}{% endif %}</div>
+    <div>{% if text.what_got_in_the_way %}<h2>What got in the way</h2>{{ paragraphs(text.what_got_in_the_way) }}{% endif %}</div>
+  </div>
+  {% endif %}
+
+  {% if text.patterns %}<div class="block"><h2>Patterns over recent weeks</h2>{{ paragraphs(text.patterns) }}</div>{% endif %}
+  {% if text.body_and_mind %}<div class="block"><h2>Body and mind</h2>{{ paragraphs(text.body_and_mind) }}</div>{% endif %}
+  {% if text.tasks_and_goals %}<div class="block"><h2>Tasks and goals</h2>{{ paragraphs(text.tasks_and_goals) }}</div>{% endif %}
+
+  {% if text.next_week or last_intent or checkin.intent_next %}
+  <div class="next">
+    <h2>Next week</h2>
+    {% if last_intent %}<p class="small muted">Last week you planned: <span class="quote">“{{ last_intent }}”</span>{% if kept_label %} ({{ kept_label }}){% endif %}</p>{% endif %}
+    {% if checkin.intent_next %}<p class="small muted">For next week: <span class="quote">“{{ checkin.intent_next }}”</span></p>{% endif %}
+    {{ paragraphs(text.next_week) }}
+  </div>
+  {% endif %}
+
+</body>
+</html>

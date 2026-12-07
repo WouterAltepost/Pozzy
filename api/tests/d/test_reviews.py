@@ -2,11 +2,6 @@
 import json
 from datetime import date, timedelta
 
-from sqlalchemy import select
-
-from app.extensions import db
-from app.jobs import weekly_review_draft as job
-from app.models import JobRun, WeeklyReview
 from app.services import review_stats
 from app.utils.dates import week_start_of
 
@@ -99,12 +94,3 @@ def test_kill_switch_off(client, headers, fake_claude):
     assert client.get("/api/reviews/2020-01-06", headers=headers).get_json()["data"] is None
     assert client.get("/api/reviews/bad", headers=headers).status_code == 400
     assert client.get("/api/reviews").status_code == 401
-
-
-def test_job_idempotent(app, fake_claude):
-    fake_claude.reply = json.dumps({"reflection": "Fine.", "next_week_focus": []})
-    assert "drafted (claude)" in job.run(app)
-    assert "already drafted" in job.run(app)
-    assert len(fake_claude.calls) == 1
-    assert db.session.scalar(select(db.func.count()).select_from(WeeklyReview)) == 1
-    assert all(r.ok for r in db.session.scalars(select(JobRun).where(JobRun.name == "weekly_review_draft")).all())

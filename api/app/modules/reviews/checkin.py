@@ -100,7 +100,7 @@ def active_week(now: datetime | None = None) -> date | None:
     return None
 
 
-def _asked_trackers() -> list[Tracker]:
+def asked_trackers() -> list[Tracker]:
     return [t for t in trackers.list_trackers() if t.ask_in_review]
 
 
@@ -133,7 +133,7 @@ def summary(week_start: date, now: datetime | None = None) -> dict:
         "opens_at": opens_at(week_start).isoformat(),
         "closes_at": closes_at(week_start).isoformat(),
         "submitted_at": dates.iso(row.checkin_submitted_at) if row else None,
-        "habit_count": len(_asked_trackers()),
+        "habit_count": len(asked_trackers()),
     }
 
 

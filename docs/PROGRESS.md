@@ -27,6 +27,15 @@ Wouter confirmed: the test mail arrived and the PDF opens.
 
 Next: R1 step 3, the report: Claude prompt `weekly_report.md`, the real PDF template, `weekly_checkin_open` and `weekly_report` jobs, retire the old job. Then step 4, the iPhone screens.
 
+## R1 step 3: the report, 2026-12-07 (deployed)
+
+- Claude: `claude_client.write_weekly_report` on its own model setting `CLAUDE_MODEL_REPORT` (default `claude-opus-5-5`, effort high, server-side refusal fallback `fallbacks="default"`, 300 s timeout for that call only). `_call` gained optional `effort`, `fallbacks`, `timeout`; other features are unchanged. Opus 5.5 price row added. Prompt `app/prompts/weekly_report.md` (linked from `docs/prompts`). Kill switch `ai_enabled.weekly_report`, setting `weekly_report_email`.
+- `modules/reviews/report.py`: `build_data` (every number, 12 week trends, 8 earlier check-ins for patterns, tasks and goals), `prompt_payload`, `fallback_text` (no AI: numbers plus his words, nothing the page already shows), `generate`, `render`, `deliver`, `run_due`. Template `templates/reports/weekly_report.html`: two pages with nine habits and a full text, checked as images.
+- Jobs: `weekly_checkin_open` (Sunday 20:00), `weekly_report` (every 15 min). `weekly_review_draft` removed. Found while doing it: APScheduler 3 reads day-of-week 0 as Monday, so the old "Sunday 18:00" job ran on Mondays and drafted the week that had just started; the new job names the day and a test checks it fires on Sunday.
+- Endpoints: `GET /api/reviews/<week>/report.pdf`, `POST /api/reviews/<week>/report` (`send` to email). Review rows carry `completion`, `has_report`, `report_headline` for the archive.
+- Mail sync files Pozzy's own report email as a notification without a Claude call.
+- Tests: 271 pass (12 new for the report; the old job's test removed).
+
 ## iOS I2: everything native, 2026-12-02 to 12-03 (on TestFlight as 1.1 build 202612031228; not committed)
 
 Wouter chose one big second build (plan 9b): tab bar plus every module native. The lead built the shell, the shared layer and Habits; five agents built the other modules in private copies against their own local APIs (integrations blanked) and copied their folders back.

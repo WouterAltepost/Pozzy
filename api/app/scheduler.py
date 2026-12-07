@@ -22,7 +22,9 @@ JOBS = [
     ("three_do_rollover", "app.jobs.three_do_rollover", "5 0 * * *"),
     ("deadline_urgency", "app.jobs.deadline_urgency", "10 0 * * *"),
     ("daily_briefing", "app.jobs.daily_briefing", None),
-    ("weekly_review_draft", "app.jobs.weekly_review_draft", "0 18 * * 0"),
+    # APScheduler reads a day-of-week number 0 as Monday, so weekly jobs name the day.
+    ("weekly_checkin_open", "app.jobs.weekly_checkin_open", "0 20 * * sun"),
+    ("weekly_report", "app.jobs.weekly_report", "*/15 * * * *"),
     ("ai_cost_rollup", "app.jobs.ai_cost_rollup", "55 23 * * *"),
     ("habit_reminders", "app.jobs.habit_reminders", "*/5 * * * *"),
 ]

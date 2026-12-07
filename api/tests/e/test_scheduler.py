@@ -9,11 +9,18 @@ def test_scheduler_not_started_in_tests(app):
 
 def test_register_jobs_lists_every_job_from_jobs_md(app):
     ids = sched.register_jobs(app)
-    expected = {"calendar_sync", "mail_sync_and_classify", "three_do_rollover", "deadline_urgency", "daily_briefing", "weekly_review_draft", "ai_cost_rollup", "habit_reminders"}
+    expected = {"calendar_sync", "mail_sync_and_classify", "three_do_rollover", "deadline_urgency", "daily_briefing", "weekly_checkin_open", "weekly_report", "ai_cost_rollup", "habit_reminders"}
     assert set(ids) == expected
     assert {j.id for j in scheduler.get_jobs()} == expected
     briefing = scheduler.get_job("daily_briefing")
     assert str(briefing.trigger).startswith("cron[")
+    # APScheduler counts day-of-week 0 as Monday; the check-in job must fire on Sunday 20:00.
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    monday = datetime(2026, 12, 7, 9, 0, tzinfo=ZoneInfo("Europe/Amsterdam"))
+    fire = scheduler.get_job("weekly_checkin_open").trigger.get_next_fire_time(None, monday)
+    assert (fire.strftime("%A"), fire.hour, fire.minute) == ("Sunday", 20, 0)
     # Registering twice replaces instead of duplicating.
     sched.register_jobs(app)
     assert len(scheduler.get_jobs()) == len(expected)
