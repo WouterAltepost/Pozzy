@@ -6,7 +6,7 @@ from ...utils.dates import today_local, week_start_of
 from ...integrations import email_send
 from ...services import report_pdf
 from ...utils.validation import date_from_str, parse_bool, register_validation_handler, require_object
-from . import checkin, report, service
+from . import checkin, history, report, service
 
 bp = Blueprint("reviews", __name__, url_prefix="/api/reviews")
 register_validation_handler(bp)
@@ -21,15 +21,18 @@ def _week(raw: str):
 @bp.get("")
 @require_auth
 def list_reviews():
-    return ok([r.to_dict() for r in service.list_reviews()])
+    """The archive: one row per week, newest first (plan 0c, History)."""
+    limit = request.args.get("limit", type=int) or 104
+    return ok(history.archive(limit=max(1, min(limit, 520))))
 
 
 @bp.get("/checkin")
 @require_auth
 def active_checkin():
-    """The check-in a Today card should show right now (plan 0c), or null."""
+    """What Today shows (plan 0c): the check-in card for right now or null, and the one
+    thing planned for the running week or null."""
     week = checkin.active_week()
-    return ok(checkin.summary(week) if week else None)
+    return ok({"checkin": checkin.summary(week) if week else None, "intention": history.intention()})
 
 
 @bp.get("/<week>/checkin")
@@ -68,10 +71,14 @@ def report_file(week):
 @require_auth
 def regenerate_report(week):
     """Write the report again now (Claude, or the plain version). `send: true` also emails it,
-    which marks it sent and locks the check-in."""
+    which marks it sent and locks the check-in. `rewrite: false` with `send: true` emails the
+    stored report again without writing a new one."""
     body = require_object(request.get_json(silent=True) or {})
     send = parse_bool(body, "send", default=False)
-    row = report.generate(_week(week))
+    rewrite = parse_bool(body, "rewrite", default=True)
+    row = service.get_review(_week(week))
+    if rewrite or row is None or not row.report_json:
+        row = report.generate(_week(week))
     if send:
         try:
             report.deliver(row)

@@ -26,8 +26,10 @@ import jwt  # noqa: E402
 
 from app import create_app  # noqa: E402
 from app.extensions import db  # noqa: E402
-from app.models import Area  # noqa: E402
+from app.models import Area, WeeklyReview  # noqa: E402
+from app.modules.reviews import checkin, report  # noqa: E402
 from app.modules.trackers import service  # noqa: E402
+from app.utils import dates  # noqa: E402
 from app.utils.dates import today_local  # noqa: E402
 from seeds import seed  # noqa: E402
 
@@ -70,6 +72,37 @@ with app.app_context():
     service.upsert_entry(trackers[1], today, 1, "On the train")
     service.upsert_entry(trackers[3], today, 1.5)
     print(f"seeded {len(trackers)} habits, today {today}", file=sys.stderr)
+
+    # Weekly check-in (plan 0c): three habits asked about; two weeks ago submitted with a
+    # plain report (AI is off here) marked sent; last week a draft that plans this week;
+    # this week's row as the Sunday job makes it, so the archive can open the form any day.
+    by_name = {t.name: t for t in trackers}
+    for name in ("Gym", "Read 20 pages", "Run"):
+        service.update_tracker(by_name[name], {"ask_in_review": True})
+    monday = today - timedelta(days=today.weekday())
+    two_ago, last = monday - timedelta(days=14), monday - timedelta(days=7)
+    checkin.save(two_ago, {
+        "rating": 4, "energy": 4, "sleep": 3, "stress": 2, "mood": 4, "tags": ["deadlines", "social week"],
+        "week_note": "Good rhythm until Friday.", "weekend_note": "Birthday party, slept late.",
+        "intent_next": "Gym before class on Tuesday", "other_note": None,
+        "habits": [
+            {"tracker_id": str(by_name["Gym"].id), "blockers": ["social", "slept_badly"], "note": "Skipped Saturday after the party"},
+            {"tracker_id": str(by_name["Read 20 pages"].id), "helpers": ["fixed_slot", "routine"], "note": "Reading on the train works"},
+            {"tracker_id": str(by_name["Run"].id), "blockers": ["weather"]},
+        ],
+        "submit": True,
+    })
+    reported = report.generate(two_ago)
+    reported.report_sent_at = dates.now_utc()
+    db.session.commit()
+    checkin.save(last, {
+        "rating": 3, "tags": ["exams"], "intent_kept": "partly", "intent_next": "Gym before class on Tuesday",
+        "habits": [{"tracker_id": str(by_name["Gym"].id), "blockers": ["busy_study"], "note": "Exam week"}],
+    })
+    if checkin.get_review(monday) is None:
+        db.session.add(WeeklyReview(week_start=monday))
+        db.session.commit()
+    print(f"check-ins: {two_ago} reported, {last} draft, {monday} empty", file=sys.stderr)
 
     claims = {"sub": "00000000-0000-0000-0000-000000000001", "email": "dev@local", "aud": "authenticated",
               "role": "authenticated", "exp": int(time.time()) + 7 * 86400}

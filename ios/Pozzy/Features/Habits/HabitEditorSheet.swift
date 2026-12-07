@@ -24,6 +24,7 @@ struct HabitEditorSheet: View {
     @State private var hasReminder = false
     @State private var reminder = Calendar.current.date(from: DateComponents(hour: 8, minute: 0)) ?? .now
     @State private var active = true
+    @State private var askInReview = false
     @State private var busy = false
     @State private var error: String?
 
@@ -160,6 +161,12 @@ struct HabitEditorSheet: View {
                     }
                 }
 
+                Section {
+                    Toggle("Ask in weekly check-in", isOn: $askInReview)
+                } footer: {
+                    Text("Each Sunday the check-in asks what got in the way of this habit, or what helped.")
+                }
+
                 if let error {
                     Section { Text(error).foregroundStyle(.red) }
                 }
@@ -200,6 +207,7 @@ struct HabitEditorSheet: View {
         everyN = habit.scheduleN ?? 2
         areaID = habit.areaId
         active = habit.active
+        askInReview = habit.askInReview
         if let time = habit.reminderTime {
             let parts = time.split(separator: ":").compactMap { Int($0) }
             if parts.count == 2, let date = Calendar.current.date(from: DateComponents(hour: parts[0], minute: parts[1])) {
@@ -226,7 +234,8 @@ struct HabitEditorSheet: View {
             unit: type == .numeric ? (unit.isEmpty ? nil : unit) : (type == .duration ? "min" : nil),
             reminderTime: hasReminder ? wallClock(reminder) : nil,
             schedule: daySchedule ? schedule : .daily,
-            active: habit == nil ? nil : active
+            active: habit == nil ? nil : active,
+            askInReview: askInReview
         )
         if body.schedule == .weekdays { body.scheduleDays = days }
         if body.schedule == .everyNDays { body.scheduleN = max(2, everyN) }

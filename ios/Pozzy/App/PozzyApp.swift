@@ -43,11 +43,13 @@ struct SignedInRoot: View {
     let api: API
     @State private var habits: HabitsStore
     @State private var areas: AreasStore
+    @State private var reviewToday: ReviewTodayStore
 
     init(api: API) {
         self.api = api
         _habits = State(initialValue: HabitsStore(api: api))
         _areas = State(initialValue: AreasStore(api: api))
+        _reviewToday = State(initialValue: ReviewTodayStore(api: api))
     }
 
     var body: some View {
@@ -55,6 +57,7 @@ struct SignedInRoot: View {
             .environment(api)
             .environment(habits)
             .environment(areas)
+            .environment(reviewToday)
             .task { await areas.load() }
     }
 }

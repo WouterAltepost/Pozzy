@@ -22,10 +22,6 @@ log = logging.getLogger(__name__)
 MAX_GOALS = 5
 
 
-def list_reviews(limit: int = 26) -> list[WeeklyReview]:
-    return db.session.scalars(select(WeeklyReview).order_by(WeeklyReview.week_start.desc()).limit(limit)).all()
-
-
 def get_review(week_start: date) -> WeeklyReview | None:
     return db.session.scalar(select(WeeklyReview).where(WeeklyReview.week_start == week_start_of(week_start)))
 

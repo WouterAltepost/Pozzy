@@ -1,10 +1,11 @@
 import XCTest
 
-/// Drives the weekly review against the local stack with AI off. Expects the seed plus the
-/// review data of the study agent's reset script: week 47 finalized, week 48 a draft, this
-/// week (49, 30 Nov) without a review. Skipped unless the test runner gets the local API and a
-/// dev token:
-///   TEST_RUNNER_POZZY_API_BASE=http://127.0.0.1:5064 TEST_RUNNER_POZZY_DEV_TOKEN=<token> xcodebuild test ...
+/// Drives the weekly check-in, the archive with the PDF, and the habit page's Why section
+/// against the local stack (`api/scripts/local_ios_stack.py`): two weeks ago submitted with a
+/// report, last week a draft, this week's row empty; Gym, Read 20 pages and Run asked about.
+/// The check-in test submits this week, so re-seed the stack before running it again. Skipped
+/// unless the test runner gets the local API and a dev token:
+///   TEST_RUNNER_POZZY_API_BASE=http://127.0.0.1:5055 TEST_RUNNER_POZZY_DEV_TOKEN=<token> xcodebuild test ...
 final class ReviewFlowUITests: XCTestCase {
     @MainActor
     private func launch() throws -> XCUIApplication {
@@ -16,115 +17,132 @@ final class ReviewFlowUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["POZZY_API_BASE": base, "POZZY_DEV_TOKEN": token]
         app.launch()
-        app.tabBars.buttons["More"].tap()
-        app.buttons["Weekly review"].tap()
         return app
     }
 
     @MainActor
-    func testGenerateEditFinalizeAndEarlierWeeks() throws {
+    private func openArchive(_ app: XCUIApplication) {
+        app.tabBars.buttons["More"].tap()
+        app.buttons["Weekly review"].tap()
+        XCTAssertTrue(app.navigationBars["Weekly review"].waitForExistence(timeout: 10))
+    }
+
+    private var weeks: (this: Int, last: Int, twoAgo: Int) {
+        var calendar = Calendar(identifier: .iso8601)
+        calendar.timeZone = TimeZone(identifier: "Europe/Amsterdam")!
+        let week = { (offset: Int) in calendar.component(.weekOfYear, from: Date().addingTimeInterval(Double(offset) * 7 * 86_400)) }
+        return (week(0), week(-1), week(-2))
+    }
+
+    @MainActor
+    func testCheckinFromTheArchiveAndSubmit() throws {
         let app = try launch()
-        let generate = app.buttons["Generate review"]
-        XCTAssertTrue(generate.waitForExistence(timeout: 10))
-        snap(app, "review-01-empty")
+        openArchive(app)
+        snap(app, "r01-archive")
 
-        // With AI off the draft comes from the rules.
-        generate.tap()
-        XCTAssertTrue(app.staticTexts["Review drafted from the numbers"].waitForExistence(timeout: 20))
-        snap(app, "review-02-draft")
+        let thisWeek = app.buttons["review-week-\(weeks.this)"]
+        XCTAssertTrue(thisWeek.waitForExistence(timeout: 10))
+        thisWeek.tap()
+        XCTAssertTrue(app.navigationBars["Week \(weeks.this)"].waitForExistence(timeout: 10))
 
-        let more = app.buttons["Habits, hours and more"]
-        for _ in 0..<3 where !more.isHittable { app.swipeUp() }
-        more.tap()
-        XCTAssertTrue(app.navigationBars["Numbers"].waitForExistence(timeout: 5))
-        snap(app, "review-03-numbers")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        // Step 1: stars and scores.
+        app.buttons["4 stars"].tap()
+        app.buttons["Energy 3"].tap()
+        app.buttons["Sleep 4"].tap()
+        snap(app, "r02-week")
+        app.buttons["review-next"].tap()
 
-        // Notes save when the field lets go.
-        let notes = app.descendants(matching: .any)["review-notes"].firstMatch
-        for _ in 0..<4 where !notes.isHittable { app.swipeUp() }
-        notes.tap()
-        notes.typeText("Strong study week, work slipped.")
-        snap(app, "review-04-typing-notes")
-        app.buttons["Done"].tap()
-        XCTAssertTrue(app.staticTexts["Notes saved"].waitForExistence(timeout: 5))
+        // Step 2: a tag and the week in one line.
+        let travel = app.buttons["travel"]
+        XCTAssertTrue(travel.waitForExistence(timeout: 5))
+        travel.tap()
+        let note = app.textViews["review-week-note"].exists ? app.textViews["review-week-note"] : app.textFields["review-week-note"]
+        note.tap()
+        note.typeText("Long days at the library.")
+        snap(app, "r03-context")
+        app.buttons["review-next"].tap()
 
-        // Add a goal to next week's focus, then remove one with Undo.
-        let add = app.buttons["Add goal"]
-        for _ in 0..<4 where !add.isHittable { app.swipeUp() }
-        add.tap()
-        let goal = app.textFields["Goal"]
-        XCTAssertTrue(goal.waitForExistence(timeout: 5))
-        goal.typeText("Read two papers")
-        picker(app, "Area").tap()
-        app.buttons["Personal"].tap()
-        snap(app, "review-05-focus-sheet")
-        app.buttons["Save"].tap()
-        let added = row(app, "Read two papers")
-        XCTAssertTrue(added.waitForExistence(timeout: 5))
-        for _ in 0..<3 where !added.isHittable { app.swipeUp() }
-        snap(app, "review-06-focus")
+        // Steps 3 to 5: one page per habit; a reason on the first.
+        let lowEnergy = app.buttons["Low energy"]
+        XCTAssertTrue(lowEnergy.waitForExistence(timeout: 5))
+        snap(app, "r04-habit")
+        lowEnergy.tap()
+        XCTAssertTrue(app.buttons["Low energy"].isSelected)
+        for _ in 0..<3 { app.buttons["review-next"].tap() }
 
-        row(app, "Ship the invoice export").swipeLeft()
-        app.buttons["Remove"].tap()
-        XCTAssertTrue(app.staticTexts["Removed Ship the invoice export"].waitForExistence(timeout: 5))
-        app.buttons["Undo"].tap()
-        XCTAssertTrue(row(app, "Ship the invoice export").waitForExistence(timeout: 5))
+        // Last step: next week, then Submit.
+        let intent = app.textViews["review-intent-next"].exists ? app.textViews["review-intent-next"] : app.textFields["review-intent-next"]
+        XCTAssertTrue(intent.waitForExistence(timeout: 5))
+        intent.tap()
+        intent.typeText("Read before 22:00")
+        snap(app, "r05-next-week")
+        app.buttons["review-next"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Check-in done'")).firstMatch.waitForExistence(timeout: 10))
+        snap(app, "r06-submitted")
 
-        // Finalize makes next week's goals and locks the review.
-        let finalize = app.buttons["Finalize week"]
-        for _ in 0..<3 where !finalize.isHittable { app.swipeUp() }
-        finalize.tap()
-        confirm(app, "Finalize week")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Created'")).firstMatch.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Add goal"].exists)
-        snap(app, "review-07-finalized")
-
-        // Earlier weeks: last week is a draft, the week before is finalized and reads only.
-        for _ in 0..<6 { app.swipeDown() }
-        app.buttons["Previous week"].tap()
-        XCTAssertTrue(app.staticTexts["Last week"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Draft"].waitForExistence(timeout: 5))
-        snap(app, "review-08-last-week-draft")
-        app.buttons["Previous week"].tap()
-        XCTAssertTrue(app.staticTexts["Week 47"].waitForExistence(timeout: 5))
-        let oldNotes = app.staticTexts["Slow week, too many meetings."]
-        for _ in 0..<4 where !oldNotes.isHittable { app.swipeUp() }
-        XCTAssertTrue(oldNotes.exists)
-        XCTAssertFalse(app.buttons["Finalize week"].exists)
-        snap(app, "review-09-finalized-earlier")
-
-        // The week menu jumps back to this week.
-        for _ in 0..<6 { app.swipeDown() }
-        app.navigationBars.buttons["Choose week"].tap()
-        snap(app, "review-10-week-menu")
-        app.buttons["This week"].tap()
-        XCTAssertTrue(app.staticTexts["This week"].waitForExistence(timeout: 5))
+        // Opening it again shows what was saved.
+        app.buttons["review-week-\(weeks.this)"].tap()
+        XCTAssertTrue(app.navigationBars["Week \(weeks.this)"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["4 stars"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["4 stars"].isSelected)
+        app.buttons["Close"].tap()
     }
 
-    /// A menu picker in a form: its label reads "<title>, <current value>".
     @MainActor
-    private func picker(_ app: XCUIApplication, _ title: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title + ",")).firstMatch
+    func testReportOpensAsPDF() throws {
+        let app = try launch()
+        openArchive(app)
+        let reported = app.buttons["review-week-\(weeks.twoAgo)"]
+        XCTAssertTrue(reported.waitForExistence(timeout: 10))
+        reported.tap()
+        // QuickLook names the preview after the file.
+        let title = NSPredicate(format: "label CONTAINS 'Pozzy-weekly-report'")
+        XCTAssertTrue(app.descendants(matching: .any).matching(title).firstMatch.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1.5)
+        snap(app, "r07-pdf")
     }
 
-    /// A list row by its title: SwiftUI may expose a row as one element whose label starts
-    /// with the title, or the title as its own text.
     @MainActor
-    private func row(_ app: XCUIApplication, _ title: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", title, title + ",")).firstMatch
+    func testTodayCardAndIntention() throws {
+        let app = try launch()
+        let card = app.buttons["review-today-card"]
+        guard card.waitForExistence(timeout: 10) else {
+            throw XCTSkip("No check-in open right now (Wednesday 20:00 to Sunday 20:00)")
+        }
+        snap(app, "r08-today-card")
+        card.tap()
+        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 10))
+        snap(app, "r09-checkin-from-today")
+        app.buttons["Close"].tap()
     }
 
-    /// The confirmation dialog repeats the button's label; its button is the one that can be
-    /// tapped while the dialog is up.
     @MainActor
-    private func confirm(_ app: XCUIApplication, _ label: String) {
-        let matches = app.buttons.matching(identifier: label)
-        let deadline = Date().addingTimeInterval(5)
-        while matches.count < 2 && Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
-        Thread.sleep(forTimeInterval: 0.5) // let the dialog finish appearing
-        let hittable = (0..<matches.count).map { matches.element(boundBy: $0) }.filter(\.isHittable)
-        (hittable.last ?? matches.element(boundBy: matches.count - 1)).tap()
+    func testHabitPageWhySectionAndEditorSwitch() throws {
+        let app = try launch()
+        app.tabBars.buttons["Habits"].tap()
+        let gym = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Gym'")).firstMatch
+        XCTAssertTrue(gym.waitForExistence(timeout: 10))
+        gym.tap()
+        XCTAssertTrue(app.navigationBars["Gym"].waitForExistence(timeout: 5))
+
+        let lastWeek = app.buttons["Week \(weeks.last)"]
+        for _ in 0..<4 where !lastWeek.isHittable { app.swipeUp() }
+        XCTAssertTrue(lastWeek.waitForExistence(timeout: 5))
+        lastWeek.tap()
+        let examWeek = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Exam week'")).firstMatch
+        XCTAssertTrue(examWeek.waitForExistence(timeout: 5))
+        snap(app, "r10-why-week")
+        app.swipeUp()
+        snap(app, "r11-why-counts")
+
+        app.navigationBars["Gym"].buttons["Edit"].tap()
+        XCTAssertTrue(app.navigationBars["Edit habit"].waitForExistence(timeout: 5))
+        let toggle = app.switches["Ask in weekly check-in"]
+        for _ in 0..<4 where !toggle.isHittable { app.swipeUp() }
+        XCTAssertTrue(toggle.exists)
+        XCTAssertEqual(toggle.value as? String, "1")
+        snap(app, "r12-editor-switch")
+        app.buttons["Cancel"].tap()
     }
 
     @MainActor

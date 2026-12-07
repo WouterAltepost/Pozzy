@@ -1,11 +1,14 @@
 import SwiftUI
 
-/// Home: today's habits. A ring for the day, the week to step back and fill in, the habits due
+/// Home: today's habits. The weekly check-in card while one is open, a ring for the day with the
+/// week's one thing from last week's check-in, the week to step back and fill in, the habits due
 /// on the chosen day, the week targets, and the habits that are not due (collapsed). One tap
 /// checks a habit off with Undo in the toast; the body of a row opens the check-in sheet.
 struct TodayView: View {
     @Environment(HabitsStore.self) private var store
+    @Environment(ReviewTodayStore.self) private var reviewToday
     @Environment(\.scenePhase) private var scenePhase
+    @State private var weeklyCheckin: ReviewWeekTarget?
 
     @State private var sheetHabit: Habit?
     @State private var creating = false
@@ -36,10 +39,21 @@ struct TodayView: View {
         }
         .task {
             if !store.hasLoaded { await store.load() }
+            await reviewToday.load()
         }
         .onAppear {
             // Changes made on the Habits tab land here when Today comes back.
             if store.hasLoaded { Task { await store.load() } }
+        }
+        .sheet(item: $weeklyCheckin, onDismiss: {
+            Task {
+                await reviewToday.load()
+                await store.load()
+            }
+        }) { target in
+            ReviewCheckinSheet(week: target.week) { message in
+                toast = ToastMessage(text: message)
+            }
         }
         .sheet(isPresented: $capturing) {
             CaptureComposerSheet()
@@ -55,7 +69,12 @@ struct TodayView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await store.refreshOnForeground() } }
+            if phase == .active {
+                Task {
+                    await store.refreshOnForeground()
+                    await reviewToday.load()
+                }
+            }
         }
         .sensoryFeedback(.success, trigger: successTrigger)
         .sensoryFeedback(.impact(weight: .light), trigger: tapTrigger)
@@ -96,12 +115,19 @@ struct TodayView: View {
     private var list: some View {
         let summary = TodaySummary(habits: store.active, day: day)
         return List {
+            if let card = reviewToday.info?.checkin {
+                Section {
+                    ReviewTodayCard(summary: card) { weeklyCheckin = ReviewWeekTarget(week: card.weekStart) }
+                }
+            }
+
             Section {
                 header(summary)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 8, trailing: 4))
             }
             .listSectionSpacing(.compact)
+
 
             if let grid = store.grid, !store.active.isEmpty {
                 Section {
@@ -162,7 +188,10 @@ struct TodayView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .refreshable { await store.load() }
+        .refreshable {
+            await store.load()
+            await reviewToday.load()
+        }
     }
 
     private func header(_ summary: TodaySummary) -> some View {
@@ -178,6 +207,19 @@ struct TodayView: View {
                 }
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(summary.allDone ? Color.green : Color.primary)
+                // The one thing planned in last week's check-in, as one line of the header so
+                // the habits stay on screen.
+                if isToday, let intention = reviewToday.info?.intention {
+                    Label {
+                        Text(intention.text)
+                    } icon: {
+                        Image(systemName: "scope").foregroundStyle(AppModule.review.color)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .accessibilityLabel("Your one thing this week: \(intention.text)")
+                }
                 if !isToday {
                     Button("Back to today") { Task { await store.select(store.today) } }
                         .font(.subheadline)

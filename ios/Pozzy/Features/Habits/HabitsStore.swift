@@ -104,6 +104,23 @@ final class HabitsStore {
         await load()
     }
 
+    /// The check-in switch, flipped in place so the picker answers at once; put back on failure.
+    func setAskInReview(_ id: String, _ on: Bool) async throws {
+        setAskLocally(id, on)
+        do {
+            let _: HabitTracker = try await api.send(.patch, "/api/trackers/\(id)", body: HabitAskBody(askInReview: on))
+        } catch {
+            setAskLocally(id, !on)
+            throw error
+        }
+    }
+
+    private func setAskLocally(_ id: String, _ on: Bool) {
+        guard var grid, let index = grid.trackers.firstIndex(where: { $0.id == id }) else { return }
+        grid.trackers[index].askInReview = on
+        self.grid = grid
+    }
+
     func delete(_ id: String) async throws {
         let _: Ignored = try await api.send(.delete, "/api/trackers/\(id)")
         await load()
@@ -120,6 +137,10 @@ final class HabitsStore {
 
     func history(_ id: String) async throws -> HabitHistory {
         try await api.get("/api/trackers/\(id)/history", query: ["all": "1"])
+    }
+
+    func reasons(_ id: String) async throws -> HabitReasons {
+        try await api.get("/api/trackers/\(id)/reasons")
     }
 
     func series(weeks: Int) async throws -> HabitSeries {

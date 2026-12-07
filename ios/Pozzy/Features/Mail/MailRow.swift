@@ -60,7 +60,7 @@ struct MailRow: View {
     }
 
     private var badges: some View {
-        MailWrapLayout {
+        WrapLayout {
             MailBadge(text: priority.badge, tint: MailFormat.priorityTint(email.priority))
             MailBadge(text: MailFormat.categoryTitle(email.category))
             if email.needsReply {

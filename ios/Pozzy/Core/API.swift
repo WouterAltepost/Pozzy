@@ -39,6 +39,17 @@ final class API {
         return try Self.unwrapOptional(data, status: status, decoder: decoder)
     }
 
+    /// The raw bytes of a file endpoint (the weekly report PDF). A failure still answers with
+    /// the JSON envelope, so its message reaches the screen.
+    func file(_ path: String) async throws -> Data {
+        let (data, status) = try await perform(.get, path, query: [:], body: nil)
+        guard (200..<300).contains(status) else {
+            let _: Ignored? = try Self.unwrapOptional(data, status: status, decoder: decoder)
+            throw APIError.http(status)
+        }
+        return data
+    }
+
     private func perform(_ method: Method, _ path: String, query: [String: String], body: (any Encodable)?) async throws -> (Data, Int) {
         let payload = try body.map { try encoder.encode($0) }
         var retried = false

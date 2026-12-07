@@ -7,7 +7,7 @@ struct HabitDecodingTests {
     {"data": {"week_start": "2026-11-30", "week_end": "2026-12-06", "today": "2026-12-01", "trackers": [
       {"id": "a1", "name": "Gym", "area_id": null, "type": "daily_bool", "target_value": null, "target_period": "day",
        "unit": null, "active": true, "sort_order": 0, "schedule": "every_n_days", "schedule_days": null, "schedule_n": 2,
-       "icon": "barbell", "reminder_time": "07:30", "created_at": "2026-10-01T10:00:00+00:00", "area_name": "Health",
+       "icon": "barbell", "ask_in_review": true, "reminder_time": "07:30", "created_at": "2026-10-01T10:00:00+00:00", "area_name": "Health",
        "area_color": "#2E9E6A", "week_total": 1.0, "week_met": null, "completion": 1.0, "streak": 4, "best_streak": 9,
        "next_due": "2026-12-02",
        "days": [
@@ -21,7 +21,7 @@ struct HabitDecodingTests {
        ]},
       {"id": "b2", "name": "Run", "area_id": "x", "type": "weekly_count", "target_value": 3, "target_period": "week",
        "unit": null, "active": true, "sort_order": 1, "schedule": "daily", "schedule_days": null, "schedule_n": null,
-       "icon": "run", "reminder_time": null, "created_at": null, "area_name": null, "area_color": null,
+       "icon": "run", "ask_in_review": false, "reminder_time": null, "created_at": null, "area_name": null, "area_color": null,
        "week_total": 1, "week_met": false, "completion": 0.333, "streak": 0, "best_streak": 2, "next_due": null,
        "days": []}
     ]}, "error": null}
@@ -40,6 +40,7 @@ struct HabitDecodingTests {
         #expect(gym.days[3].status == .skipped)
         #expect(gym.symbol == "dumbbell")
         #expect(grid.trackers[1].isWeekly)
+        #expect(gym.askInReview && !grid.trackers[1].askInReview)
     }
 
     @Test func `the error envelope becomes a server error`() {

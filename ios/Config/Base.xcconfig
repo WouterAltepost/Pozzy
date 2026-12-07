@@ -10,7 +10,7 @@ CODE_SIGN_STYLE = Automatic
 
 // MARKETING_VERSION is the version people see. CURRENT_PROJECT_VERSION is the build number;
 // scripts/testflight.sh overrides it on every upload so App Store Connect accepts the build.
-MARKETING_VERSION = 1.1
+MARKETING_VERSION = 1.2
 CURRENT_PROJECT_VERSION = 1
 
 GENERATE_INFOPLIST_FILE = YES

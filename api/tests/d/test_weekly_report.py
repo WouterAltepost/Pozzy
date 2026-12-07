@@ -186,6 +186,13 @@ def test_pdf_and_endpoints_then_sending_locks_the_check_in(client, headers, monk
     assert [m["subject"] for m in outbox] == [SUBJECT]
     assert outbox[0]["attachments"][0][0] == "Pozzy-weekly-report-2026-W49.pdf"
     assert client.put(f"{REVIEW}/checkin", json={"rating": 5}, headers=headers).status_code == 409
+    # Email it again: the stored text, not a new one.
+    def no_rewrite(*args, **kwargs):
+        raise AssertionError("rewrite: false must not write the report again")
+
+    monkeypatch.setattr(report, "generate", no_rewrite)
+    again = client.post(f"{REVIEW}/report", json={"send": True, "rewrite": False}, headers=headers)
+    assert again.status_code == 200 and len(outbox) == 2
     archive = client.get("/api/reviews", headers=headers).get_json()["data"]
     assert archive[0]["week_start"] == WEEK.isoformat() and archive[0]["has_report"]
 

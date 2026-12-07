@@ -1,8 +1,9 @@
 import Charts
 import SwiftUI
 
-/// One habit's page: check in today, streaks and rates, the last 12 months as a heatmap,
-/// completion per month and per weekday, the history chart, notes, and archive or delete.
+/// One habit's page: check in today, streaks and rates, the last 12 months as a heatmap, the
+/// Why section from the weekly check-ins, completion per month and per weekday, the history
+/// chart, notes, and archive or delete.
 struct HabitDetailView: View {
     let store: HabitsStore
     let habitID: String
@@ -10,6 +11,8 @@ struct HabitDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var stats: HabitStats?
     @State private var history: HabitHistory?
+    /// The Why section; a failure only leaves it out.
+    @State private var reasons: HabitReasons?
     @State private var error: String?
     @State private var editing = false
     @State private var checkingIn = false
@@ -99,6 +102,10 @@ struct HabitDetailView: View {
                         Spacer()
                         Text("\(stats.metTotal) \(unitWord == "week" ? "weeks met" : "days done")")
                     }
+                }
+
+                if let reasons {
+                    HabitWhySection(reasons: reasons, tint: tint)
                 }
 
                 Section {
@@ -397,6 +404,7 @@ struct HabitDetailView: View {
             stats = loadedStats
             history = loadedHistory
             error = nil
+            reasons = try? await store.reasons(habitID)
         } catch is CancellationError {
         } catch APIError.signedOut {
         } catch {

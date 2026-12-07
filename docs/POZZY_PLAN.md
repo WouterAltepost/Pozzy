@@ -63,7 +63,7 @@ Report
 History
 - Weekly review becomes the archive: one row per week (stars, completion, tags, the week line); tapping a week opens its PDF.
 - Habit page, "Why" section: counts of the "got in the way" and "helped" reasons for that habit (last 3 months and all time) and the notes per week.
-- Habit page, consistency chart: each week is tappable and shows that week's tags, stars and reasons for this habit, so a dip explains itself.
+- Habit page, week by week: a bar per week (completion) at the top of the Why section; tapping a week shows that week's tags, stars and reasons for this habit, so a dip explains itself. (Built as its own chart instead of on the history chart, which plots values for number habits.)
 - Later if wanted: completion per tag across all weeks, search through answers.
 
 Data (migration `k1000000checkin`)
@@ -72,8 +72,8 @@ Data (migration `k1000000checkin`)
 - New table `review_habit_answers`: `week_start`, `tracker_id`, `flags` (JSON, as shown when answered), `blockers` and `helpers` (JSON lists of reason codes), `note`, timestamps; unique (`week_start`, `tracker_id`); RLS on.
 
 API (`reviews` blueprint)
-- `GET /api/reviews` archive rows. `GET /api/reviews/checkin`: the check-in a Today card should show right now (this week from Sunday 20:00, else last week until its report is sent or the cutoff passes), or null. `GET /api/reviews/<week>/checkin`: habit cards with flags, prefilled notes, saved answers, last week's intention, reason codes, tag suggestions. `PUT /api/reviews/<week>/checkin` saves a draft (any subset of fields); `submit: true` submits; 409 `checkin_locked` once the report is sent. `GET /api/reviews/<week>/report.pdf`. `POST /api/reviews/<week>/report` regenerates, with `send` to email it again.
-- `GET /api/trackers/<id>/reasons` for the Why section; the habit stats series carries each week's tags, stars and reasons.
+- `GET /api/reviews` archive rows (one small row per week, no stats; `?limit=`, default 104). `GET /api/reviews/checkin`: `{checkin, intention}`, the check-in a Today card should show right now (this week from Sunday 20:00, else last week until its report is sent or the cutoff passes) and the one thing planned for the running week (last week's `intent_next`); either can be null. `GET /api/reviews/<week>/checkin`: habit cards with flags, prefilled notes, saved answers, last week's intention, reason codes, tag suggestions. `PUT /api/reviews/<week>/checkin` saves a draft (any subset of fields); `submit: true` submits; 409 `checkin_locked` once the report is sent. `GET /api/reviews/<week>/report.pdf`. `POST /api/reviews/<week>/report` regenerates, with `send` to email it; `send` with `rewrite: false` emails the stored report again without a Claude call.
+- `GET /api/trackers/<id>/reasons` for the Why section and the tappable weeks in one call: reason counts (last 13 weeks and all time), every answered week newest first, and the last 12 weeks from the habit's start with completion (done of due), stars, tags, flags and the answer.
 - Removed in R1 step 3: the `weekly_review_draft` job. The old `generate`, `refresh-stats` and `finalize` endpoints go when the iPhone and web review screens move to the new review (step 4 and the web minimum).
 
 Jobs

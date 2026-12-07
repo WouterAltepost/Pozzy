@@ -194,7 +194,7 @@ struct MailDetailView: View {
     }
 
     private var badges: some View {
-        MailWrapLayout {
+        WrapLayout {
             MailBadge(text: "\(MailPriority(rawValue: email.priority)?.badge ?? "P3") \(MailFormat.priorityTitle(email.priority))", tint: MailFormat.priorityTint(email.priority))
             MailBadge(text: MailFormat.categoryTitle(email.category))
             if email.needsReply {

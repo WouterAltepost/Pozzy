@@ -50,6 +50,8 @@ nonisolated struct Habit: Decodable, Identifiable, Hashable, Sendable {
     var scheduleN: Int?
     var icon: String?
     var reminderTime: String?
+    /// Asked about in the Sunday check-in (plan 0c).
+    var askInReview: Bool
     var areaName: String?
     var areaColor: String?
     var days: [HabitDay]

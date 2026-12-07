@@ -1,68 +1,208 @@
 import Foundation
 
-/// Who wrote the reflection: Claude, the rules fallback (AI off or failed), or Wouter.
-nonisolated enum ReviewSource: String, Decodable, Sendable {
-    case none, claude, deterministic, edited
+/// Where a week's check-in stands. `closed` means the Wednesday cutoff passed and the report
+/// has not gone out yet; `sent` means the report was emailed and the check-in is read-only.
+nonisolated enum ReviewWeekStatus: String, Decodable, Sendable {
+    case upcoming, open, submitted, closed, sent, unknown
 
     init(from decoder: any Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
-        self = ReviewSource(rawValue: raw) ?? .none
+        self = ReviewWeekStatus(rawValue: raw) ?? .unknown
     }
 
-    var label: String {
-        switch self {
-        case .claude: "Drafted by Claude"
-        case .deterministic: "Drafted from the numbers (AI off or unavailable)"
-        case .edited: "Edited"
-        case .none: ""
-        }
-    }
+    /// The form can still be filled in and saved.
+    var isEditable: Bool { self == .upcoming || self == .open || self == .submitted }
 }
 
-/// One draft goal for next week. Finalizing turns each into a weekly goal; `area` is an area
-/// name, as the API stores it.
-nonisolated struct ReviewFocusItem: Codable, Hashable, Sendable {
-    var title: String
-    var area: String?
-    var targetValue: Double?
-    var taskId: String?
-    var reason: String?
-}
-
-/// `GET /api/reviews/<week>`: one week's review. `stats` is the snapshot the API computed when
-/// the draft was made (or refreshed); it is decoded leniently so an older snapshot never
-/// stops the screen from opening.
-nonisolated struct ReviewRecord: Decodable, Identifiable, Hashable, Sendable {
+/// `GET /api/reviews`: one week of the archive. `finalized` and `hasReflection` belong to
+/// weeks from the old review, which have a written reflection instead of a report.
+nonisolated struct ReviewArchiveRow: Decodable, Identifiable, Hashable, Sendable {
     let id: String
     let weekStart: Day
-    var stats: ReviewStats?
-    var reflection: String?
-    var reflectionSource: ReviewSource
-    var notes: String?
-    var nextWeekFocus: [ReviewFocusItem]
-    var finalized: Bool
-    var finalizedAt: Date?
-    var generatedAt: Date?
+    let weekNumber: Int
+    let rangeLabel: String
+    let status: ReviewWeekStatus
+    let rating: Int?
+    let tags: [String]
+    let weekNote: String?
+    let intentNext: String?
+    let completion: Double?
+    let submittedAt: Date?
+    let hasReport: Bool
+    let reportHeadline: String?
+    let reportSource: String?
+    let reportSentAt: Date?
+    let finalized: Bool
+    let hasReflection: Bool
+}
+
+/// `GET /api/reviews/checkin`: what Today shows. Either part can be null.
+nonisolated struct ReviewTodayInfo: Decodable, Hashable, Sendable {
+    let checkin: ReviewCheckinSummary?
+    let intention: ReviewIntention?
+}
+
+/// The check-in a Today card shows right now: this week from Sunday 20:00, otherwise last
+/// week until its report goes out.
+nonisolated struct ReviewCheckinSummary: Decodable, Hashable, Sendable {
+    let weekStart: Day
+    let weekNumber: Int
+    let rangeLabel: String
+    let status: ReviewWeekStatus
+    let opensAt: Date
+    let closesAt: Date
+    let submittedAt: Date?
+    let started: Bool
+    let habitCount: Int
+}
+
+/// The one thing planned for the running week, from last week's check-in.
+nonisolated struct ReviewIntention: Decodable, Hashable, Sendable {
+    let weekStart: Day
+    let text: String
+}
+
+/// `GET /api/reviews/<week>/checkin`: everything the form shows for one week. Day states,
+/// flags and the summary line come from the API; the app only lays them out.
+nonisolated struct ReviewCheckin: Decodable, Sendable {
+    struct Overview: Decodable, Hashable, Sendable {
+        let completion: Double?
+        let habits: Int
+        let asked: Int
+    }
+
+    struct Reasons: Decodable, Hashable, Sendable {
+        let blockers: [ReviewReason]
+        let helpers: [ReviewReason]
+    }
+
+    let weekStart: Day
+    let weekEnd: Day
+    let weekNumber: Int
+    let rangeLabel: String
+    var status: ReviewWeekStatus
+    let opensAt: Date
+    let closesAt: Date
+    var submittedAt: Date?
+    let checkin: ReviewCheckinFields
+    let lastIntent: String?
+    let overview: Overview
+    var habits: [ReviewCheckinHabit]
+    let reasons: Reasons
+    let tagSuggestions: [String]
+}
+
+/// The week's own answers as the API stores them.
+nonisolated struct ReviewCheckinFields: Decodable, Hashable, Sendable {
+    let rating: Int?
+    let energy: Int?
+    let sleep: Int?
+    let stress: Int?
+    let mood: Int?
+    let tags: [String]
+    let weekNote: String?
+    let weekendNote: String?
+    let intentKept: String?
+    let intentNext: String?
+    let otherNote: String?
+    let submittedAt: Date?
+}
+
+/// A reason button: "Busy with study", "Fixed time slot".
+nonisolated struct ReviewReason: Decodable, Identifiable, Hashable, Sendable {
+    let code: String
+    let label: String
+
+    var id: String { code }
+}
+
+/// Something Python noticed about a habit's week: "Missed 2 of 5 due days (Fri and Sat)".
+nonisolated struct ReviewFlag: Decodable, Identifiable, Hashable, Sendable {
+    enum Kind: String, Decodable, Sendable {
+        case slipped, wentWell = "went_well", other
+
+        init(from decoder: any Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = Kind(rawValue: raw) ?? .other
+        }
+    }
+
+    let code: String
+    let kind: Kind
+    let text: String
+
+    var id: String { code }
+}
+
+/// One day of a habit in the check-in card.
+nonisolated struct ReviewDay: Decodable, Identifiable, Hashable, Sendable {
+    enum State: String, Decodable, Sendable {
+        case done, missed, skipped, off, open, future
+        case beforeStart = "before_start"
+        case unknown
+
+        init(from decoder: any Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = State(rawValue: raw) ?? .unknown
+        }
+    }
+
+    let date: Day
+    let weekday: String
+    let state: State
+    let value: Double?
+    let note: String?
+
+    var id: Day { date }
+}
+
+/// A note written on a day of the week ("Fri, skipped: travel"), shown above the answer.
+nonisolated struct ReviewDayNote: Decodable, Hashable, Sendable {
+    let date: Day
+    let weekday: String
+    let state: ReviewDay.State
+    let note: String
+}
+
+/// What was saved for one habit in this week's check-in.
+nonisolated struct ReviewHabitAnswer: Decodable, Hashable, Sendable {
+    let trackerId: String
+    let weekStart: Day
+    let flags: [ReviewFlag]
+    let blockers: [String]
+    let helpers: [String]
+    let note: String?
+}
+
+/// One habit card: the week, what stood out, and the saved answer.
+nonisolated struct ReviewCheckinHabit: Decodable, Identifiable, Hashable, Sendable {
+    let tracker: HabitTracker
+    let days: [ReviewDay]
+    let done: Double
+    let due: Double
+    let rate: Double?
+    let average: Double?
+    let streak: Int
+    let bestStreak: Int
+    let summary: String
+    let flags: [ReviewFlag]
+    let notes: [ReviewDayNote]
+    let answer: ReviewHabitAnswer?
+
+    var id: String { tracker.id }
 
     enum CodingKeys: String, CodingKey {
-        case id, weekStart, stats, reflection, reflectionSource, notes, nextWeekFocus, finalized, finalizedAt, generatedAt
+        // convertFromSnakeCase capitalises the part after the underscore: "avg_4w" becomes "avg4W"
+        case tracker, days, done, due, rate, average = "avg4W", streak, bestStreak, summary, flags, notes, answer
     }
+}
 
-    init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(String.self, forKey: .id)
-        weekStart = try c.decode(Day.self, forKey: .weekStart)
-        stats = try? c.decodeIfPresent(ReviewStats.self, forKey: .stats)
-        reflection = try c.decodeIfPresent(String.self, forKey: .reflection)
-        reflectionSource = try c.decodeIfPresent(ReviewSource.self, forKey: .reflectionSource) ?? .none
-        notes = try c.decodeIfPresent(String.self, forKey: .notes)
-        nextWeekFocus = try c.decodeIfPresent([ReviewFocusItem].self, forKey: .nextWeekFocus) ?? []
-        finalized = try c.decodeIfPresent(Bool.self, forKey: .finalized) ?? false
-        finalizedAt = try c.decodeIfPresent(Date.self, forKey: .finalizedAt)
-        generatedAt = try c.decodeIfPresent(Date.self, forKey: .generatedAt)
-    }
+/// `GET /api/reviews/<week>` for a week from the old review: only its text.
+nonisolated struct ReviewLegacyRecord: Decodable, Sendable {
+    let weekStart: Day
+    let reflection: String?
+    let notes: String?
 
-    /// The reflection split into paragraphs on blank lines, as the web app shows it.
     var paragraphs: [String] {
         (reflection ?? "")
             .components(separatedBy: "\n\n")
@@ -71,107 +211,95 @@ nonisolated struct ReviewRecord: Decodable, Identifiable, Hashable, Sendable {
     }
 }
 
-/// `GET /api/reviews`: the past reviews, newest first (only what the week menu needs).
-nonisolated struct ReviewSummary: Decodable, Identifiable, Hashable, Sendable {
-    let id: String
-    let weekStart: Day
-    let finalized: Bool
+// MARK: - Editing
+
+/// The form's own copy of the week's answers while it is open. Text is never nil here; an
+/// empty field is sent as "" and stored as null.
+nonisolated struct ReviewCheckinDraft: Hashable, Sendable {
+    var rating: Int?
+    var energy: Int?
+    var sleep: Int?
+    var stress: Int?
+    var mood: Int?
+    var tags: [String] = []
+    var weekNote = ""
+    var weekendNote = ""
+    var intentKept: String?
+    var intentNext = ""
+    var otherNote = ""
+
+    init() {}
+
+    init(_ fields: ReviewCheckinFields) {
+        rating = fields.rating
+        energy = fields.energy
+        sleep = fields.sleep
+        stress = fields.stress
+        mood = fields.mood
+        tags = fields.tags
+        weekNote = fields.weekNote ?? ""
+        weekendNote = fields.weekendNote ?? ""
+        intentKept = fields.intentKept
+        intentNext = fields.intentNext ?? ""
+        otherNote = fields.otherNote ?? ""
+    }
 }
 
-nonisolated struct ReviewStats: Decodable, Hashable, Sendable {
-    struct Goals: Decodable, Hashable, Sendable {
-        struct Item: Decodable, Hashable, Sendable {
-            let title: String
-            let area: String?
-            let done: Bool
-            let progress: String?
-        }
-        let total: Int
-        let done: Int
-        let items: [Item]
+/// The form's copy of one habit's answer.
+nonisolated struct ReviewAnswerDraft: Hashable, Sendable {
+    var blockers: [String] = []
+    var helpers: [String] = []
+    var note = ""
+
+    init() {}
+
+    init(_ answer: ReviewHabitAnswer) {
+        blockers = answer.blockers
+        helpers = answer.helpers
+        note = answer.note ?? ""
     }
 
-    struct Dos: Decodable, Hashable, Sendable {
-        let total: Int
-        let done: Int
-        let rate: Double?
-        let rolled: Int
-        let missed: [String]
-    }
-
-    struct Tracker: Decodable, Hashable, Sendable {
-        let name: String
-        let area: String?
-        let completion: Double?
-        let streak: Int?
-    }
-
-    struct Hours: Decodable, Hashable, Sendable {
-        struct Area: Decodable, Hashable, Sendable {
-            let area: String?
-            let hours: Double
-            let targetHours: Double?
-        }
-        let totalHours: Double
-        let areas: [Area]
-    }
-
-    struct Tasks: Decodable, Hashable, Sendable {
-        let done: Int
-        let created: Int?
-        let open: Int?
-        let overdue: Int
-        let doneTitles: [String]?
-    }
-
-    struct Deadlines: Decodable, Hashable, Sendable {
-        struct Upcoming: Decodable, Hashable, Sendable {
-            let title: String
-            let course: String?
-            let due: Day
-        }
-        let done: [String]
-        let upcoming: [Upcoming]
-    }
-
-    struct Emails: Decodable, Hashable, Sendable {
-        let received: Int
-        let handled: Int
-        let openUrgent: Int?
-    }
-
-    let weekStart: Day
-    let weekEnd: Day
-    let goals: Goals
-    let dos: Dos
-    let trackers: [Tracker]
-    let hours: Hours
-    let tasks: Tasks
-    let deadlines: Deadlines
-    let emails: Emails?
+    var isEmpty: Bool { blockers.isEmpty && helpers.isEmpty && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 
-/// A weekly goal the finalize call created (only what the screen shows).
-nonisolated struct ReviewCreatedGoal: Decodable, Identifiable, Hashable, Sendable {
-    let id: String
-    let title: String
-    let weekStart: Day
+/// `PUT /api/reviews/<week>/checkin`. Every field is sent each time, nulls included, so the
+/// server always holds what the form shows.
+nonisolated struct ReviewCheckinBody: Encodable, Sendable {
+    struct Answer: Encodable, Sendable {
+        let trackerId: String
+        let blockers: [String]
+        let helpers: [String]
+        let note: String
+    }
+
+    let draft: ReviewCheckinDraft
+    let habits: [Answer]
+    let submit: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case rating, energy, sleep, stress, mood, tags, weekNote, weekendNote, intentKept, intentNext, otherNote, habits, submit
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(draft.rating, forKey: .rating)
+        try c.encode(draft.energy, forKey: .energy)
+        try c.encode(draft.sleep, forKey: .sleep)
+        try c.encode(draft.stress, forKey: .stress)
+        try c.encode(draft.mood, forKey: .mood)
+        try c.encode(draft.tags, forKey: .tags)
+        try c.encode(draft.weekNote, forKey: .weekNote)
+        try c.encode(draft.weekendNote, forKey: .weekendNote)
+        try c.encode(draft.intentKept, forKey: .intentKept)
+        try c.encode(draft.intentNext, forKey: .intentNext)
+        try c.encode(draft.otherNote, forKey: .otherNote)
+        try c.encode(habits, forKey: .habits)
+        try c.encode(submit, forKey: .submit)
+    }
 }
 
-nonisolated struct ReviewFinalizeResult: Decodable, Sendable {
-    let review: ReviewRecord
-    let createdGoals: [ReviewCreatedGoal]
-}
-
-nonisolated struct ReviewNotesBody: Encodable, Sendable {
-    let notes: String
-}
-
-nonisolated struct ReviewFocusBody: Encodable, Sendable {
-    let nextWeekFocus: [ReviewFocusItem]
-}
-
-nonisolated struct ReviewNotesAndFocusBody: Encodable, Sendable {
-    let notes: String
-    let nextWeekFocus: [ReviewFocusItem]
+/// `POST /api/reviews/<week>/report` to email the stored report again, without new text.
+nonisolated struct ReviewResendBody: Encodable, Sendable {
+    let send = true
+    let rewrite = false
 }

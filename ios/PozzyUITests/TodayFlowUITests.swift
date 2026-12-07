@@ -22,7 +22,10 @@ final class TodayFlowUITests: XCTestCase {
     func testCheckOffUndoCheckInSkipAndCatchUp() throws {
         let app = try launch()
         let meditate = app.buttons["Mark Meditate done"]
-        XCTAssertTrue(meditate.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Today"].waitForExistence(timeout: 10))
+        // Sunday evening to Wednesday the check-in card sits above the habits.
+        if !meditate.waitForExistence(timeout: 5) { app.swipeUp() }
+        XCTAssertTrue(meditate.waitForExistence(timeout: 5))
         snap(app, "01-today")
 
         meditate.tap()
@@ -59,13 +62,23 @@ final class TodayFlowUITests: XCTestCase {
         app.swipeDown()
         app.swipeDown()
 
-        app.buttons["Mon 30 Nov"].tap()
-        XCTAssertTrue(app.navigationBars["Mon 30 Nov"].waitForExistence(timeout: 5))
+        // Catch up a week back, whatever day the test runs on.
+        app.buttons["Previous week"].tap()
+        XCTAssertTrue(app.navigationBars[weekAgoLabel].waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1.5)
-        snap(app, "06-catching-up-monday")
+        snap(app, "06-catching-up-a-week-back")
 
         app.swipeUp()
         snap(app, "07-scrolled")
+    }
+
+    /// "Mon 30 Nov" for seven days ago, as the navigation title shows a day.
+    private var weekAgoLabel: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_GB")
+        f.timeZone = TimeZone(identifier: "Europe/Amsterdam")
+        f.dateFormat = "EEE d MMM"
+        return f.string(from: Date().addingTimeInterval(-7 * 86_400))
     }
 
     @MainActor

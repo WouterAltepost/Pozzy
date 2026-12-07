@@ -114,6 +114,60 @@ nonisolated struct HabitSeries: Decodable, Sendable {
     let series: [Row]
 }
 
+/// `GET /api/trackers/<id>/reasons`: the habit page's Why section (plan 0c). Counts of his
+/// check-in reasons, the weeks he wrote something (newest first), and the recent weeks with
+/// their completion, stars, tags and answers (oldest first, the running week last).
+nonisolated struct HabitReasons: Decodable, Sendable {
+    struct Count: Decodable, Identifiable, Hashable, Sendable {
+        let code: String
+        let label: String
+        let count: Int
+
+        var id: String { code }
+    }
+
+    struct Counts: Decodable, Hashable, Sendable {
+        let since: Day?
+        let weeksAnswered: Int
+        let blockers: [Count]
+        let helpers: [Count]
+
+        var isEmpty: Bool { blockers.isEmpty && helpers.isEmpty }
+    }
+
+    struct Period: Decodable, Hashable, Sendable {
+        let recent: Counts
+        let all: Counts
+    }
+
+    struct Week: Decodable, Identifiable, Hashable, Sendable {
+        let weekStart: Day
+        let weekNumber: Int
+        let rangeLabel: String
+        let current: Bool
+        let rate: Double?
+        let done: Double
+        let due: Double
+        let rating: Int?
+        let tags: [String]
+        let checkedIn: Bool
+        let hasReport: Bool
+        let flags: [ReviewFlag]
+        let blockers: [ReviewReason]
+        let helpers: [ReviewReason]
+        let note: String?
+
+        var id: Day { weekStart }
+        var hasAnswer: Bool { !blockers.isEmpty || !helpers.isEmpty || !(note ?? "").isEmpty }
+    }
+
+    let trackerId: String
+    let asked: Bool
+    let counts: Period
+    let weeks: [Week]
+    let answers: [Week]
+}
+
 /// Create and edit body. Area, goal, unit and reminder are always sent (null clears them);
 /// the schedule details only when that schedule is chosen.
 nonisolated struct HabitBody: Encodable, Sendable {
@@ -129,9 +183,10 @@ nonisolated struct HabitBody: Encodable, Sendable {
     var scheduleDays: Int?
     var scheduleN: Int?
     var active: Bool?
+    var askInReview = false
 
     enum CodingKeys: String, CodingKey {
-        case name, icon, type, areaId, targetValue, targetPeriod, unit, reminderTime, schedule, scheduleDays, scheduleN, active
+        case name, icon, type, areaId, targetValue, targetPeriod, unit, reminderTime, schedule, scheduleDays, scheduleN, active, askInReview
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -148,7 +203,12 @@ nonisolated struct HabitBody: Encodable, Sendable {
         try c.encodeIfPresent(scheduleDays, forKey: .scheduleDays)
         try c.encodeIfPresent(scheduleN, forKey: .scheduleN)
         try c.encodeIfPresent(active, forKey: .active)
+        try c.encode(askInReview, forKey: .askInReview)
     }
+}
+
+nonisolated struct HabitAskBody: Encodable, Sendable {
+    let askInReview: Bool
 }
 
 nonisolated struct HabitActiveBody: Encodable, Sendable {

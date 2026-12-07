@@ -146,25 +146,51 @@ def test_last_intent_and_lock_after_the_report(client, headers, monkeypatch):
 
 
 def test_active_checkin_runs_from_sunday_evening_to_the_cutoff(client, headers, monkeypatch):
-    active = "/api/reviews/checkin"
+    def card():
+        return client.get("/api/reviews/checkin", headers=headers).get_json()["data"]["checkin"]
+
     _habit(client, headers, ask_in_review=True)
 
     at(monkeypatch, 2026, 12, 6, 19, 59)
-    assert client.get(active, headers=headers).get_json()["data"] is None
+    assert card() is None
     at(monkeypatch, 2026, 12, 6, 20, 0)
-    d = client.get(active, headers=headers).get_json()["data"]
-    assert (d["week_start"], d["status"], d["habit_count"], d["week_number"]) == (WEEK, "open", 1, 49)
+    d = card()
+    assert (d["week_start"], d["status"], d["habit_count"], d["week_number"], d["started"]) == (WEEK, "open", 1, 49, False)
     at(monkeypatch, 2026, 12, 8, 10, 0)  # Tuesday: last week's check-in is still open
-    assert client.get(active, headers=headers).get_json()["data"]["week_start"] == WEEK
+    assert card()["week_start"] == WEEK
     at(monkeypatch, 2026, 12, 9, 20, 1)  # past the Wednesday cutoff
-    assert client.get(active, headers=headers).get_json()["data"] is None
+    assert card() is None
 
     at(monkeypatch, 2026, 12, 7, 7, 30)
+    client.put(URL, json={"rating": 4}, headers=headers)
+    assert card()["started"] is True and card()["status"] == "open"
     client.put(URL, json={"submit": True}, headers=headers)
-    assert client.get(active, headers=headers).get_json()["data"]["status"] == "submitted"
+    assert card()["status"] == "submitted"
     _row().report_sent_at = datetime(2026, 12, 7, 7, 0, tzinfo=timezone.utc)
     db.session.commit()
-    assert client.get(active, headers=headers).get_json()["data"] is None
+    assert card() is None
+
+
+def test_started_counts_a_habit_answer(client, headers, monkeypatch):
+    at(monkeypatch, 2026, 12, 6, 20, 30)
+    gym = _habit(client, headers, ask_in_review=True)
+    assert client.get(URL, headers=headers).get_json()["data"]["started"] is False
+    client.put(URL, json={"habits": [{"tracker_id": gym["id"], "note": "Gym was closed"}]}, headers=headers)
+    assert client.get(URL, headers=headers).get_json()["data"]["started"] is True
+
+
+def test_intention_shows_during_the_week_it_was_planned_for(client, headers, monkeypatch):
+    def intention():
+        return client.get("/api/reviews/checkin", headers=headers).get_json()["data"]["intention"]
+
+    at(monkeypatch, 2026, 12, 6, 20, 30)
+    assert intention() is None
+    client.put(URL, json={"intent_next": "Gym before class on Tuesday"}, headers=headers)
+    assert intention() is None  # still week 49; the plan is for week 50
+    at(monkeypatch, 2026, 12, 7, 9, 0)
+    assert intention() == {"week_start": "2026-12-07", "text": "Gym before class on Tuesday"}
+    at(monkeypatch, 2026, 12, 14, 9, 0)
+    assert intention() is None
 
 
 def test_tag_suggestions_add_tags_used_before(client, headers, monkeypatch):

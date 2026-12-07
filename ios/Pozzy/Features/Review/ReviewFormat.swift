@@ -1,52 +1,99 @@
-import Foundation
+import SwiftUI
 
+/// Labels for the weekly check-in and the archive. Formatting only: every number comes from
+/// the API.
 nonisolated enum ReviewFormat {
-    private static let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-    private static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    private static let english = Locale(identifier: "en_GB")
-
-    /// "Thu 3 Dec"
-    static func day(_ day: Day) -> String {
-        "\(weekdays[day.weekdayIndex]) \(day.day) \(months[day.month - 1])"
+    /// Same name as the email attachment: "Pozzy-weekly-report-2026-W49.pdf".
+    static func reportFilename(_ week: Day) -> String {
+        let year = Calendar.pozzy.component(.yearForWeekOfYear, from: week.date)
+        return String(format: "Pozzy-weekly-report-%04d-W%02d.pdf", year, week.isoWeek)
     }
 
-    /// "30 Nov"
-    static func shortDay(_ day: Day) -> String {
-        "\(day.day) \(months[day.month - 1])"
+    static func percent(_ rate: Double?) -> String? {
+        rate.map { "\(Int(($0 * 100).rounded()))%" }
     }
 
-    /// "This week", "Last week", or "Week 47".
-    static func weekTitle(_ monday: Day, thisWeek: Day) -> String {
-        if monday == thisWeek { return "This week" }
-        if monday == thisWeek.adding(days: -7) { return "Last week" }
-        return "Week \(monday.isoWeek)"
+    /// "★★★☆☆" for the archive and the habit page.
+    static func stars(_ rating: Int?) -> String? {
+        guard let rating, (1...5).contains(rating) else { return nil }
+        return String(repeating: "★", count: rating) + String(repeating: "☆", count: 5 - rating)
     }
 
-    /// "Week 49 · 30 Nov to 6 Dec"
-    static func weekRange(_ monday: Day) -> String {
-        "Week \(monday.isoWeek) · \(shortDay(monday)) to \(shortDay(monday.adding(days: 6)))"
+    /// Monday 08:00 after the week, when a submitted check-in's report goes out.
+    static func reportTime(for week: Day) -> Date {
+        let monday = week.adding(days: 7)
+        return Calendar.pozzy.date(from: DateComponents(year: monday.year, month: monday.month, day: monday.day, hour: 8)) ?? monday.date
     }
 
-    /// "Wed 2 Dec, 22:12" in Amsterdam time.
-    static func dayTime(_ date: Date) -> String {
-        "\(day(Day(date))), \(APIDate.time(date))"
+    /// What happens to the report once the check-in is submitted.
+    static func reportPromise(for week: Day, now: Date = .now) -> String {
+        reportTime(for: week) > now
+            ? "Your report arrives Monday at 08:00."
+            : "Your report goes out within 15 minutes."
     }
 
-    /// 0.667 -> "67%", nil -> "-".
-    static func percent(_ value: Double?) -> String {
-        guard let value else { return "-" }
-        return "\(Int((value * 100).rounded()))%"
+    static func statusLabel(_ row: ReviewArchiveRow) -> String? {
+        switch row.status {
+        case .upcoming: "Opens Sunday 20:00"
+        case .open: "Check-in open"
+        case .submitted: row.hasReport ? nil : "Report Monday 08:00"
+        case .closed: row.hasReport || row.hasReflection ? nil : "No check-in"
+        case .sent, .unknown: nil
+        }
     }
 
-    /// 7.0 -> "7", 3.5 -> "3.5".
-    static func number(_ value: Double) -> String {
-        value.formatted(.number.precision(.fractionLength(0...1)).locale(english))
+    static let intentChoices: [(code: String, label: String)] = [("yes", "Yes"), ("partly", "Partly"), ("no", "No")]
+
+    static func scoreEnds(_ field: String) -> (low: String, high: String) {
+        switch field {
+        case "Sleep": ("Poor", "Great")
+        case "Stress": ("Calm", "Stressed")
+        case "Mood": ("Low", "Great")
+        default: ("Low", "High")
+        }
+    }
+}
+
+extension ReviewDay.State {
+    /// Colour of a day cell: the habit grid's reading (done solid, missed grey, skipped orange).
+    func fill(_ tint: Color) -> Color {
+        switch self {
+        case .done: tint
+        case .missed: Color.secondary.opacity(0.28)
+        case .skipped: Color.orange.opacity(0.55)
+        case .open: Color.clear
+        case .off, .beforeStart, .future, .unknown: Color.secondary.opacity(0.08)
+        }
     }
 
-    /// "4h", or "4h of 16h" when the area has a weekly target.
-    static func hours(_ area: ReviewStats.Hours.Area) -> String {
-        let base = "\(number(area.hours))h"
-        guard let target = area.targetHours else { return base }
-        return "\(base) of \(number(target))h"
+    var label: String {
+        switch self {
+        case .done: "done"
+        case .missed: "missed"
+        case .skipped: "skipped"
+        case .open: "still open"
+        case .off: "not due"
+        case .future: "still to come"
+        case .beforeStart: "before the habit started"
+        case .unknown: ""
+        }
+    }
+}
+
+extension ReviewFlag.Kind {
+    var symbol: String {
+        switch self {
+        case .slipped: "arrow.down.right"
+        case .wentWell: "arrow.up.right"
+        case .other: "circle"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .slipped: .orange
+        case .wentWell: .green
+        case .other: .secondary
+        }
     }
 }

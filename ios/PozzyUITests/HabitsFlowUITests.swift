@@ -69,7 +69,9 @@ final class HabitsFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Stretch added"].waitForExistence(timeout: 5))
 
         app.tabBars.buttons["Today"].tap()
-        XCTAssertTrue(app.buttons["Mark Stretch done"].waitForExistence(timeout: 5))
+        let stretch = app.buttons["Mark Stretch done"]
+        for _ in 0..<3 where !stretch.waitForExistence(timeout: 2) { app.swipeUp() }
+        XCTAssertTrue(stretch.waitForExistence(timeout: 5))
         snap(app, "h09-today-with-new-habit")
 
         app.tabBars.buttons["More"].tap()

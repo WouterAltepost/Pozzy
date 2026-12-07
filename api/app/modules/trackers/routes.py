@@ -163,6 +163,20 @@ def stats(tracker_id):
     return ok(service.stats(tracker))
 
 
+@bp.get("/<tracker_id>/reasons")
+@require_auth
+def reasons(tracker_id):
+    """The habit page's Why section (plan 0c): reason counts, answered weeks and recent weeks."""
+    tracker, err = _load(tracker_id)
+    if err:
+        return err
+    # Imported here: the reviews module builds on the trackers service, not the other way round.
+    from ..reviews import history as review_history
+
+    weeks = request.args.get("weeks", type=int) or 12
+    return ok(review_history.habit_reasons(tracker, max(4, min(weeks, 52))))
+
+
 @bp.put("/<tracker_id>/entries")
 @require_auth
 def upsert_entry(tracker_id):

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Badges in lines that wrap, so a row of five badges still fits at large text sizes.
-nonisolated struct MailWrapLayout: Layout {
+/// Badges or chips in lines that wrap, so a row of them still fits at large text sizes.
+nonisolated struct WrapLayout: Layout {
     var spacing: CGFloat = 6
     var lineSpacing: CGFloat = 4
 

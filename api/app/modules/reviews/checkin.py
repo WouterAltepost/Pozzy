@@ -121,6 +121,15 @@ def _tag_suggestions() -> list[str]:
     return list(DEFAULT_TAGS) + used
 
 
+def _started(week_start: date, row: WeeklyReview | None) -> bool:
+    """Anything filled in yet, so the Today card can say Continue instead of Start."""
+    if row is not None:
+        filled = [getattr(row, k) for k in (*SCORE_FIELDS, *TEXT_FIELDS, "intent_kept")]
+        if any(v is not None for v in filled) or row.tags:
+            return True
+    return db.session.scalar(select(ReviewHabitAnswer.id).where(ReviewHabitAnswer.week_start == week_start).limit(1)) is not None
+
+
 def summary(week_start: date, now: datetime | None = None) -> dict:
     """Small payload for the Today card."""
     now = now or dates.now_utc()
@@ -133,6 +142,7 @@ def summary(week_start: date, now: datetime | None = None) -> dict:
         "opens_at": opens_at(week_start).isoformat(),
         "closes_at": closes_at(week_start).isoformat(),
         "submitted_at": dates.iso(row.checkin_submitted_at) if row else None,
+        "started": _started(week_start, row),
         "habit_count": len(asked_trackers()),
     }
 

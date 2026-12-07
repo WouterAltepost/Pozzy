@@ -13,7 +13,7 @@ The iPhone app in `ios/` is a native SwiftUI client of the Flask API. Plan secti
 
 - `App/`: entry point, `MainTabView` (Today, Habits, Overview, More), `MoreView`, `AppModule` (the module list behind More and the screen each one opens).
 - `Core/`: `API` (envelope, token refresh, `get`, `send`, `getOptional`, `sendOptional`, `Ignored`), `Auth`, `Day` (a calendar day), `APIDate` (datetime parsing and formatting), `StoreHost`, `Keychain`, `AppConfig`, `Color(hex:)`.
-- `Components/`: shared views (`ToastMessage` and `.toast(_:)`, `LoadErrorView`, `SymbolTile`).
+- `Components/`: shared views (`ToastMessage` and `.toast(_:)`, `LoadErrorView`, `SymbolTile`, `WrapLayout` for chips and badges that wrap).
 - `Features/<Module>/`: one folder per module: models, store, views. `Features/Areas` holds `AreasStore`, shared through the environment.
 - New files need no project edit: the folders are synchronised groups.
 
