@@ -17,3 +17,5 @@ recurring-ical-events~=3.4
 anthropic~=0.84
 pydantic~=2.9
 pywebpush~=2.0
+httpx~=0.28
+weasyprint~=70.0

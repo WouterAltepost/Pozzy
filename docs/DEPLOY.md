@@ -31,6 +31,8 @@ python seeds.py
 Build and start need no dashboard config, the repo carries them:
 - `api/.python-version` (3.12), `api/requirements.txt`, `api/Procfile`
   (`gunicorn "app:create_app()" --bind 0.0.0.0:$PORT --workers 1 --threads 4`), `api/railway.json` (healthcheck `/api/health`).
+- `api/railpack.json`: apt packages for the runtime image. Pango, HarfBuzz subset and DejaVu fonts for WeasyPrint (weekly report PDF, plan 0c). Debian 13 package names; `"..."` keeps Railpack's own list. Locally WeasyPrint needs `brew install pango`.
+- Weekly report email: `RESEND_API_KEY`, `REPORT_EMAIL_FROM`, `REPORT_EMAIL_TO` on the api service. Check the whole pipeline inside the deployed image with `railway ssh --service api python scripts/report_email_smoke.py --send` (sends a sample PDF marked "(test)").
 - `web/railway.json`: build `npm run build` only, start `npm start` (`serve -s dist -l $PORT`). Railpack already runs `npm install` from the lockfile in its own install step and mounts a cache inside `node_modules`; a `npm ci` in the build command deletes that mount and fails with `EBUSY rmdir node_modules/.vite` on every build.
 
 The first deploy of each service fails or crashes because the variables are not set yet. That is expected:

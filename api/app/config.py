@@ -27,6 +27,10 @@ OPTIONAL_DEFAULTS = {
     "VAPID_PUBLIC_KEY": None,
     "VAPID_PRIVATE_KEY": None,
     "VAPID_SUBJECT": "mailto:admin@example.com",
+    # Weekly report email through Resend (plan 0c). Unset: the report is not emailed.
+    "RESEND_API_KEY": None,
+    "REPORT_EMAIL_FROM": None,
+    "REPORT_EMAIL_TO": None,
 }
 
 
