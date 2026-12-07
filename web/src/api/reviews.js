@@ -1,8 +1,10 @@
-import { api } from '../lib/api'
+import { api, apiBlob } from '../lib/api'
 
-export const listReviews = () => api('/api/reviews')
+// The weekly review archive (plan 0c). The check-in form itself comes to the web in R2.
+export const listReviews = (limit = 104) => api(`/api/reviews?limit=${limit}`)
+export const getActiveCheckin = () => api('/api/reviews/checkin')
+// A week from the old review (before 6 Dec 2026): its reflection and notes.
 export const getReview = (week) => api(`/api/reviews/${week}`)
-export const generateReview = (week) => api(`/api/reviews/${week}/generate`, { method: 'POST' })
-export const refreshReviewStats = (week) => api(`/api/reviews/${week}/refresh-stats`, { method: 'POST' })
-export const updateReview = (week, body) => api(`/api/reviews/${week}`, { method: 'PATCH', body })
-export const finalizeReview = (week) => api(`/api/reviews/${week}/finalize`, { method: 'POST' })
+export const getReportPdf = (week) => apiBlob(`/api/reviews/${week}/report.pdf`)
+// The stored report again, no new Claude call.
+export const emailReportAgain = (week) => api(`/api/reviews/${week}/report`, { method: 'POST', body: { send: true, rewrite: false } })

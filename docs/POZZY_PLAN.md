@@ -1,6 +1,6 @@
 # Pozzy (Personal Operating System) — v1 Plan
 
-Status: v1 built and deployed. Habit-first update 2026-10-19 (section 0). Native iOS app started 2026-12-01 (section 0b, build order in 9b). Weekly check-in and report scoped 2026-12-06 (section 0c, milestone R1 in 9b). Last updated 2026-12-06.
+Status: v1 built and deployed. Habit-first update 2026-10-19 (section 0). Native iOS app started 2026-12-01 (section 0b, build order in 9b). Weekly check-in and report scoped 2026-12-06 (section 0c, milestone R1 in 9b). Last updated 2026-12-07.
 
 Owner: Wouter Altepost. Built with Claude Code. Deployed on Railway.
 
@@ -74,7 +74,7 @@ Data (migration `k1000000checkin`)
 API (`reviews` blueprint)
 - `GET /api/reviews` archive rows (one small row per week, no stats; `?limit=`, default 104). `GET /api/reviews/checkin`: `{checkin, intention}`, the check-in a Today card should show right now (this week from Sunday 20:00, else last week until its report is sent or the cutoff passes) and the one thing planned for the running week (last week's `intent_next`); either can be null. `GET /api/reviews/<week>/checkin`: habit cards with flags, prefilled notes, saved answers, last week's intention, reason codes, tag suggestions. `PUT /api/reviews/<week>/checkin` saves a draft (any subset of fields); `submit: true` submits; 409 `checkin_locked` once the report is sent. `GET /api/reviews/<week>/report.pdf`. `POST /api/reviews/<week>/report` regenerates, with `send` to email it; `send` with `rewrite: false` emails the stored report again without a Claude call.
 - `GET /api/trackers/<id>/reasons` for the Why section and the tappable weeks in one call: reason counts (last 13 weeks and all time), every answered week newest first, and the last 12 weeks from the habit's start with completion (done of due), stars, tags, flags and the answer.
-- Removed in R1 step 3: the `weekly_review_draft` job. The old `generate`, `refresh-stats` and `finalize` endpoints go when the iPhone and web review screens move to the new review (step 4 and the web minimum).
+- Removed in R1 step 3: the `weekly_review_draft` job. Removed with the web minimum (2026-12-07): `POST /<week>/generate`, `/refresh-stats`, `/finalize`, `PATCH /<week>`, the `review_week` Claude call, its prompt and the `ai_enabled.weekly_review` switch. `GET /api/reviews/<week>` stays: the apps read old weeks' reflection and notes through it.
 
 Jobs
 - `weekly_checkin_open`, Sunday 20:00: creates the week row; from I3 sends the push. Idempotent.
@@ -276,7 +276,7 @@ Jobs must be idempotent and must log to an `job_runs` table (name, started, fini
 
 ## 8. API surface (summary)
 
-REST, JSON, all under `/api`. One blueprint per module: `auth` (verify), `tasks`, `dos`, `goals`, `trackers`, `hours`, `calendar`, `mail`, `captures`, `notes`, `study`, `reviews`, `settings`, `ai`. Standard CRUD per resource plus action endpoints: `POST /tasks/{id}/suggest-slot`, `POST /tasks/{id}/schedule`, `POST /captures/{id}/process`, `POST /calendar/sync`, `POST /mail/sync`, `POST /ai/briefing`, `POST /reviews/{week}/finalize`.
+REST, JSON, all under `/api`. One blueprint per module: `auth` (verify), `tasks`, `dos`, `goals`, `trackers`, `hours`, `calendar`, `mail`, `captures`, `notes`, `study`, `reviews`, `settings`, `ai`. Standard CRUD per resource plus action endpoints: `POST /tasks/{id}/suggest-slot`, `POST /tasks/{id}/schedule`, `POST /captures/{id}/process`, `POST /calendar/sync`, `POST /mail/sync`, `POST /ai/briefing`, `POST /reviews/{week}/report`.
 
 ## 9. Build order (single v1, but in this sequence so each step is testable)
 

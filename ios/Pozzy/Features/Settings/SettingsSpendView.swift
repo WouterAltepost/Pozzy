@@ -179,6 +179,7 @@ nonisolated enum SettingsSpendNames {
         case "suggest_dos", "three_dos": "Do suggestions"
         case "capture_parse", "capture": "Quick capture"
         case "weekly_review": "Weekly reflection"
+        case "weekly_report": "Weekly report"
         case "smoke": "Connection test"
         default: SettingsFormat.jobName(key)
         }

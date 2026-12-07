@@ -19,7 +19,6 @@ DEFAULTS: dict = {
         "briefing": True,
         "scheduling": True,
         "capture": True,
-        "weekly_review": True,
         "three_dos": True,
         "weekly_report": True,
     },

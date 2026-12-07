@@ -73,14 +73,21 @@ with app.app_context():
     service.upsert_entry(trackers[3], today, 1.5)
     print(f"seeded {len(trackers)} habits, today {today}", file=sys.stderr)
 
-    # Weekly check-in (plan 0c): three habits asked about; two weeks ago submitted with a
-    # plain report (AI is off here) marked sent; last week a draft that plans this week;
-    # this week's row as the Sunday job makes it, so the archive can open the form any day.
+    # Weekly check-in (plan 0c): three habits asked about; three weeks ago a week from the old
+    # review (a reflection, no report); two weeks ago submitted with a plain report (AI is off
+    # here) marked sent; last week a draft that plans this week; this week's row as the Sunday
+    # job makes it, so the archive can open the form any day.
     by_name = {t.name: t for t in trackers}
     for name in ("Gym", "Read 20 pages", "Run"):
         service.update_tracker(by_name[name], {"ask_in_review": True})
     monday = today - timedelta(days=today.weekday())
     two_ago, last = monday - timedelta(days=14), monday - timedelta(days=7)
+    db.session.add(WeeklyReview(
+        week_start=monday - timedelta(days=21), finalized=True, finalized_at=dates.now_utc(),
+        reflection="Three of five weekly goals done and the gym four times.\n\nStudy hours ran under target on Thursday and Friday.",
+        reflection_source="deterministic", notes="Tired after the trip.",
+    ))
+    db.session.commit()
     checkin.save(two_ago, {
         "rating": 4, "energy": 4, "sleep": 3, "stress": 2, "mood": 4, "tags": ["deadlines", "social week"],
         "week_note": "Good rhythm until Friday.", "weekend_note": "Birthday party, slept late.",
@@ -102,7 +109,7 @@ with app.app_context():
     if checkin.get_review(monday) is None:
         db.session.add(WeeklyReview(week_start=monday))
         db.session.commit()
-    print(f"check-ins: {two_ago} reported, {last} draft, {monday} empty", file=sys.stderr)
+    print(f"check-ins: {monday - timedelta(days=21)} old review, {two_ago} reported, {last} draft, {monday} empty", file=sys.stderr)
 
     claims = {"sub": "00000000-0000-0000-0000-000000000001", "email": "dev@local", "aud": "authenticated",
               "role": "authenticated", "exp": int(time.time()) + 7 * 86400}

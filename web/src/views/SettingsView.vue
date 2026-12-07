@@ -36,7 +36,7 @@ const AI_FEATURES = [
   ['scheduling', 'Slot ranking'],
   ['three_dos', 'Three do suggestions'],
   ['capture', 'Quick capture parsing'],
-  ['weekly_review', 'Weekly reflection'],
+  ['weekly_report', 'Weekly report text (Opus)'],
 ]
 
 const ready = computed(() => store.values && areas.loaded)

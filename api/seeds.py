@@ -25,7 +25,6 @@ DEFAULT_SETTINGS = {
         "briefing": True,
         "scheduling": True,
         "capture": True,
-        "weekly_review": True,
     },
     "hour_targets": {"Work": 960},
 }

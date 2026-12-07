@@ -1,8 +1,9 @@
 import XCTest
 
 /// Drives the weekly check-in, the archive with the PDF, and the habit page's Why section
-/// against the local stack (`api/scripts/local_ios_stack.py`): two weeks ago submitted with a
-/// report, last week a draft, this week's row empty; Gym, Read 20 pages and Run asked about.
+/// against the local stack (`api/scripts/local_ios_stack.py`): three weeks ago a week from the
+/// old review, two weeks ago submitted with a report, last week a draft, this week's row empty;
+/// Gym, Read 20 pages and Run asked about.
 /// The check-in test submits this week, so re-seed the stack before running it again. Skipped
 /// unless the test runner gets the local API and a dev token:
 ///   TEST_RUNNER_POZZY_API_BASE=http://127.0.0.1:5055 TEST_RUNNER_POZZY_DEV_TOKEN=<token> xcodebuild test ...
@@ -27,11 +28,11 @@ final class ReviewFlowUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Weekly review"].waitForExistence(timeout: 10))
     }
 
-    private var weeks: (this: Int, last: Int, twoAgo: Int) {
+    private var weeks: (this: Int, last: Int, twoAgo: Int, threeAgo: Int) {
         var calendar = Calendar(identifier: .iso8601)
         calendar.timeZone = TimeZone(identifier: "Europe/Amsterdam")!
         let week = { (offset: Int) in calendar.component(.weekOfYear, from: Date().addingTimeInterval(Double(offset) * 7 * 86_400)) }
-        return (week(0), week(-1), week(-2))
+        return (week(0), week(-1), week(-2), week(-3))
     }
 
     @MainActor
@@ -100,6 +101,20 @@ final class ReviewFlowUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(title).firstMatch.waitForExistence(timeout: 15))
         Thread.sleep(forTimeInterval: 1.5)
         snap(app, "r07-pdf")
+    }
+
+    @MainActor
+    func testOldReviewWeekShowsItsReflection() throws {
+        let app = try launch()
+        openArchive(app)
+        let old = app.buttons["review-week-\(weeks.threeAgo)"]
+        for _ in 0..<3 where !old.isHittable { app.swipeUp() }
+        XCTAssertTrue(old.waitForExistence(timeout: 10))
+        old.tap()
+        XCTAssertTrue(app.navigationBars["Week \(weeks.threeAgo)"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Tired after the trip."].waitForExistence(timeout: 5))
+        snap(app, "r07b-old-review")
+        app.buttons["Done"].tap()
     }
 
     @MainActor

@@ -1,6 +1,7 @@
 <script setup>
 // Create or edit a habit: name and icon, what kind of check-in it takes, when it is due, its
-// goal, area and an optional reminder time. A popup on the desktop, a sheet on the phone.
+// goal, area, an optional reminder time and whether the weekly check-in asks about it. A popup
+// on the desktop, a sheet on the phone.
 import { computed, reactive, ref, watch } from 'vue'
 import AreaSelect from '../shared/AreaSelect.vue'
 import UiButton from '../ui/UiButton.vue'
@@ -12,7 +13,7 @@ import { ICONS, WEEKDAYS } from '../../lib/habits'
 const props = defineProps({ open: { type: Boolean, default: false }, tracker: { type: Object, default: null }, busy: { type: Boolean, default: false }, error: { type: String, default: '' } })
 const emit = defineEmits(['save', 'close'])
 
-const blank = () => ({ name: '', icon: 'check', type: 'daily_bool', area_id: null, target_value: null, target_period: 'day', unit: '', active: true, schedule: 'daily', schedule_days: 0b0011111, schedule_n: 2, reminder_time: '' })
+const blank = () => ({ name: '', icon: 'check', type: 'daily_bool', area_id: null, target_value: null, target_period: 'day', unit: '', active: true, schedule: 'daily', schedule_days: 0b0011111, schedule_n: 2, reminder_time: '', ask_in_review: false })
 const form = reactive(blank())
 const localError = ref('')
 
@@ -21,7 +22,7 @@ watch(
   () => {
     if (!props.open) return
     const t = props.tracker
-    Object.assign(form, blank(), t ? { ...t, icon: t.icon || 'check', unit: t.unit || '', reminder_time: t.reminder_time || '', schedule: t.schedule || 'daily', schedule_days: t.schedule_days || 0b0011111, schedule_n: t.schedule_n || 2 } : {})
+    Object.assign(form, blank(), t ? { ...t, icon: t.icon || 'check', unit: t.unit || '', reminder_time: t.reminder_time || '', schedule: t.schedule || 'daily', schedule_days: t.schedule_days || 0b0011111, schedule_n: t.schedule_n || 2, ask_in_review: !!t.ask_in_review } : {})
     localError.value = ''
   },
   { immediate: true },
@@ -72,6 +73,7 @@ function submit() {
     unit: form.type === 'numeric' ? form.unit || null : form.type === 'duration' ? 'min' : null,
     reminder_time: form.reminder_time || null,
     schedule: daySchedule.value ? form.schedule : 'daily',
+    ask_in_review: form.ask_in_review,
   }
   if (body.schedule === 'weekdays') body.schedule_days = form.schedule_days
   if (body.schedule === 'every_n_days') body.schedule_n = Math.max(2, Number(form.schedule_n) || 2)
@@ -131,6 +133,10 @@ function submit() {
         </UiField>
       </div>
 
+      <div>
+        <label class="check"><input v-model="form.ask_in_review" type="checkbox" /> Ask in weekly check-in</label>
+        <p class="muted small hint">Each Sunday the check-in asks what got in the way of this habit, or what helped.</p>
+      </div>
       <label v-if="tracker" class="check"><input v-model="form.active" type="checkbox" /> Active</label>
       <p v-if="localError || error" class="error">{{ localError || error }}</p>
 

@@ -361,8 +361,11 @@ struct SettingsAIView: View {
         ("scheduling", "Slot ranking"),
         ("three_dos", "Three do suggestions"),
         ("capture", "Quick capture parsing"),
-        ("weekly_review", "Weekly reflection"),
+        ("weekly_report", "Weekly report text"),
     ]
+
+    /// Switches of features that are gone; stored settings may still hold them.
+    static let retired: Set<String> = ["weekly_review"]
 
     struct Draft: Equatable {
         var enabled: [String: Bool] = [:]
@@ -378,7 +381,7 @@ struct SettingsAIView: View {
     /// The web app's switches first, then any the API added later.
     private var keys: [(key: String, label: String)] {
         let known = Set(Self.features.map(\.key))
-        let extra = draft.enabled.keys.filter { !known.contains($0) }.sorted().map { ($0, SettingsFormat.jobName($0)) }
+        let extra = draft.enabled.keys.filter { !known.contains($0) && !Self.retired.contains($0) }.sorted().map { ($0, SettingsFormat.jobName($0)) }
         return Self.features + extra
     }
 

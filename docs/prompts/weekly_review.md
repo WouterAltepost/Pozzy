@@ -1,1 +1,0 @@
-../../api/app/prompts/weekly_review.md

@@ -1,43 +1,32 @@
 import { defineStore } from 'pinia'
 import * as reviewsApi from '../api/reviews'
-import { mondayOf } from '../lib/dates'
 
+// The weekly review archive: one row per week, newest first, plus the check-in open right now.
 export const useReviewsStore = defineStore('reviews', {
-  state: () => ({ week: mondayOf(), review: null, list: [], loading: false, error: '' }),
+  state: () => ({ rows: [], active: null, loaded: false, error: '', legacy: {} }),
   actions: {
-    async load(week = this.week) {
-      this.week = week
-      this.loading = true
+    async load() {
       this.error = ''
       try {
-        this.review = await reviewsApi.getReview(week)
-      } catch (err) {
-        this.error = err.message
-      } finally {
-        this.loading = false
-      }
-    },
-    async loadList() {
-      try {
-        this.list = await reviewsApi.listReviews()
+        const [rows, today] = await Promise.all([reviewsApi.listReviews(), reviewsApi.getActiveCheckin().catch(() => null)])
+        this.rows = rows || []
+        this.active = today?.checkin || null
+        this.loaded = true
       } catch (err) {
         this.error = err.message
       }
     },
-    async generate() {
-      this.review = await reviewsApi.generateReview(this.week)
-      return this.review
+    async loadLegacy(week) {
+      if (!this.legacy[week]) this.legacy[week] = await reviewsApi.getReview(week)
+      return this.legacy[week]
     },
-    async refreshStats() {
-      this.review = await reviewsApi.refreshReviewStats(this.week)
+    async reportPdf(week) {
+      return reviewsApi.getReportPdf(week)
     },
-    async update(body) {
-      this.review = await reviewsApi.updateReview(this.week, body)
-    },
-    async finalize() {
-      const out = await reviewsApi.finalizeReview(this.week)
-      this.review = out.review
-      return out.created_goals
+    async emailAgain(week) {
+      const row = await reviewsApi.emailReportAgain(week)
+      const i = this.rows.findIndex((r) => r.week_start === week)
+      if (i >= 0 && row) this.rows[i] = { ...this.rows[i], report_sent_at: row.report_sent_at }
     },
   },
 })

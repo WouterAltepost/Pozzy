@@ -43,6 +43,6 @@ Habit-first since 2026-10-19: `home` is the Today screen; the widget dashboard m
 ## Stream D notes for E
 
 - `web/src/components/CaptureBar.vue` is the top-bar quick input. Mount it in `App.vue` inside the header, between the brand and the user block, only when `auth.isAuthenticated`: `<CaptureBar v-if="auth.isAuthenticated" />` with `import CaptureBar from './components/CaptureBar.vue'`. It is `position: relative` with a dropdown panel, so the header needs no changes. Its Edit link uses route name `capture`.
-- `CaptureView.vue` links to `tasks`, `goals`, `notes`, `trackers` by route name after a confirm. `WeeklyReviewView.vue` links to `goals` after finalize.
-- Settings kill switches: D reads `ai_enabled.capture`, `.briefing`, `.weekly_review`, `.mail_classify`, `.scheduling`, `.three_dos`. A's Settings page renders whatever keys are in `ai_enabled`; the seeded row lacks `three_dos`, so E may add it to `seeds.py` for the toggle to appear.
+- `CaptureView.vue` links to `tasks`, `goals`, `notes`, `trackers` by route name after a confirm. `WeeklyReviewView.vue` is the weekly report archive (plan 0c): a report opens as a PDF in a new tab.
+- Settings kill switches: D reads `ai_enabled.capture`, `.briefing`, `.weekly_report`, `.mail_classify`, `.scheduling`, `.three_dos`. A's Settings page renders whatever keys are in `ai_enabled`; the seeded row lacks `three_dos`, so E may add it to `seeds.py` for the toggle to appear.
 - New Settings keys with defaults in `settings_defaults.py`: `ai_monthly_budget_usd` (10) and `ai_spend_daily` ({}).

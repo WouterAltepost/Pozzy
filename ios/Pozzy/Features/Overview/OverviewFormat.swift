@@ -68,6 +68,7 @@ nonisolated enum OverviewFormat {
         case "suggest_dos", "three_dos": "Do suggestions"
         case "capture_parse", "capture": "Quick capture"
         case "weekly_review": "Weekly reflection"
+        case "weekly_report": "Weekly report"
         case "smoke": "Connection test"
         default: capitalizedFirst(key.replacingOccurrences(of: "_", with: " "))
         }

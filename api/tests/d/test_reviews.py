@@ -1,7 +1,8 @@
-"""review_stats snapshot, weekly review generation (Claude and fallback), edit, finalize, job."""
-import json
+"""review_stats snapshot (the report still uses it) and reading a week from the old review."""
 from datetime import date, timedelta
 
+from app.extensions import db
+from app.models import WeeklyReview
 from app.services import review_stats
 from app.utils.dates import week_start_of
 
@@ -44,53 +45,22 @@ def test_compute_snapshot(client, headers, areas):
     assert [c["title"] for c in s["open_task_candidates"]][:1] == ["Urgent open"]
 
 
-def test_generate_with_claude_and_focus_validation(client, headers, areas, fake_claude):
-    _seed(client, headers, areas)
-    stats = review_stats.compute(WEEK)
-    urgent_id = next(c["id"] for c in stats["open_task_candidates"] if c["title"] == "Urgent open")
-    fake_claude.reply = json.dumps({"reflection": "Solid week.", "next_week_focus": [
-        {"title": "Finish Urgent open", "area": "Work", "task_id": urgent_id, "reason": "due"},
-        {"title": "Invented link", "task_id": "not-a-candidate", "reason": "x"},
-        {"title": "", "reason": "dropped"},
-    ]})
-    data = client.post(f"/api/reviews/{WEEK.isoformat()}/generate", headers=headers).get_json()["data"]
-    assert data["reflection"] == "Solid week." and data["reflection_source"] == "claude"
-    assert [f["task_id"] for f in data["next_week_focus"]] == [urgent_id, None]
-    assert data["stats"]["goals"]["done"] == 1
-    sent = json.loads(fake_claude.last_user_text().split("\n\nReply exactly")[0])
-    assert sent["max_goals"] == 5 and sent["goals"]["total"] == 2
-    assert client.get("/api/reviews/current", headers=headers).get_json()["data"]["id"] == data["id"]
-    assert client.get("/api/reviews", headers=headers).get_json()["data"][0]["id"] == data["id"]
-
-
-def test_generate_fallback_and_finalize_creates_goals(client, headers, areas, fake_claude):
-    _seed(client, headers, areas)
-    fake_claude.reply = "not json"
-    data = client.post(f"/api/reviews/{WEEK.isoformat()}/generate", headers=headers).get_json()["data"]
-    assert data["reflection_source"] == "deterministic" and "1 of 2 weekly goals done" in data["reflection"]
-    titles = [f["title"] for f in data["next_week_focus"]]
-    assert titles[:3] == ["Goal missed", "Essay", "Urgent open"] and "Someday" in titles
-
-    data = client.patch(f"/api/reviews/{WEEK.isoformat()}", json={"notes": "Tired week.", "next_week_focus": [{"title": "Ship stream D", "area": "Work", "target_value": "1"}, {"title": "Essay", "area": "Study"}]}, headers=headers).get_json()["data"]
-    assert data["notes"] == "Tired week." and data["next_week_focus"][0]["target_value"] == 1.0
-    assert client.patch(f"/api/reviews/{WEEK.isoformat()}", json={"next_week_focus": [{"nope": 1}]}, headers=headers).status_code == 400
-
-    out = client.post(f"/api/reviews/{WEEK.isoformat()}/finalize", headers=headers).get_json()["data"]
-    assert out["review"]["finalized"] and [g["title"] for g in out["created_goals"]] == ["Ship stream D", "Essay"]
-    next_week = (WEEK + timedelta(days=7)).isoformat()
-    goals = client.get(f"/api/goals?week_start={next_week}", headers=headers).get_json()["data"]["goals"]
-    assert {g["title"] for g in goals} == {"Ship stream D", "Essay"}
-    assert next(g for g in goals if g["title"] == "Ship stream D")["area_id"] == areas["Work"]
-    # finalized reviews are locked
-    assert client.post(f"/api/reviews/{WEEK.isoformat()}/finalize", headers=headers).status_code == 400
-    assert client.patch(f"/api/reviews/{WEEK.isoformat()}", json={"notes": "x"}, headers=headers).status_code == 400
-    assert client.post(f"/api/reviews/{WEEK.isoformat()}/generate", headers=headers).status_code == 400
-
-
-def test_kill_switch_off(client, headers, fake_claude):
-    client.put("/api/settings", json={"ai_enabled": {"weekly_review": False}}, headers=headers)
-    data = client.post("/api/reviews/current/generate", headers=headers).get_json()["data"]
-    assert data["reflection_source"] == "deterministic" and fake_claude.calls == []
+def test_old_week_reads_its_reflection(client, headers):
+    """Weeks from before the check-in keep their reflection and notes; the apps show them read only."""
+    db.session.add(WeeklyReview(week_start=date(2026, 11, 23), reflection="Good week.\n\nMore sleep next week.", notes="Tired.", finalized=True))
+    db.session.commit()
+    data = client.get("/api/reviews/2026-11-25", headers=headers).get_json()["data"]
+    assert data["week_start"] == "2026-11-23" and data["reflection"].startswith("Good week.") and data["notes"] == "Tired."
+    row = next(r for r in client.get("/api/reviews", headers=headers).get_json()["data"] if r["week_start"] == "2026-11-23")
+    assert row["has_reflection"] and not row["has_report"]
     assert client.get("/api/reviews/2020-01-06", headers=headers).get_json()["data"] is None
     assert client.get("/api/reviews/bad", headers=headers).status_code == 400
-    assert client.get("/api/reviews").status_code == 401
+    assert client.get("/api/reviews/2026-11-23").status_code == 401
+
+
+def test_old_review_endpoints_are_gone(client, headers):
+    week = WEEK.isoformat()
+    assert client.post(f"/api/reviews/{week}/generate", headers=headers).status_code in (404, 405)
+    assert client.post(f"/api/reviews/{week}/refresh-stats", headers=headers).status_code in (404, 405)
+    assert client.post(f"/api/reviews/{week}/finalize", headers=headers).status_code in (404, 405)
+    assert client.patch(f"/api/reviews/{week}", json={"notes": "x"}, headers=headers).status_code == 405
