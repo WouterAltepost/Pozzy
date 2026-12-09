@@ -1,6 +1,6 @@
 # Pozzy (Personal Operating System) — v1 Plan
 
-Status: v1 built and deployed. Habit-first update 2026-10-19 (section 0). Native iOS app started 2026-12-01 (section 0b, build order in 9b). Weekly check-in and report scoped 2026-12-06 (section 0c, milestone R1 in 9b). Last updated 2026-12-07.
+Status: v1 built and deployed. Habit-first update 2026-10-19 (section 0). Native iOS app started 2026-12-01 (section 0b, build order in 9b). Weekly check-in and report scoped 2026-12-06 (section 0c, milestone R1 in 9b). Project Locked In scoped 2026-12-09 (section 0d, milestone L1 in 9b). Last updated 2026-12-09.
 
 Owner: Wouter Altepost. Built with Claude Code. Deployed on Railway.
 
@@ -82,6 +82,61 @@ Jobs
 - Weekly jobs name the day (`0 20 * * sun`): APScheduler 3 reads day-of-week 0 as Monday.
 
 Settings: kill switch `ai_enabled.weekly_report` and `weekly_report_email` (on by default). Env: `RESEND_API_KEY`, `REPORT_EMAIL_FROM`, `REPORT_EMAIL_TO`, optional `CLAUDE_MODEL_REPORT`.
+
+## 0d. Project Locked In (2026-12-09)
+
+Wouter's training block up to the half marathon on Sunday 14 March 2027: gym, running and knee physio on a fixed weekly plan he can see, follow and move around when something comes up. Its own page plus Today. Build order: milestone L1 in 9b, started on 2026-12-09 at his request while R1 waits for its first real cycle.
+
+Goals
+- Half marathon, Sun 14 Mar 2027. He starts from under 5 km comfortable; the physio cleared running with a gradual build up. Target under 1:50 (5:13 per km), a stretch from this base; finishing strong is the floor. A 5 km test in week 4 (Sun 10 Jan) and a 10 km test in week 8 (Sun 7 Feb) give a predicted time and training paces, and the goal is kept or adjusted then.
+- Bodyweight 85 to 88 kg as a lean bulk. With 3+ years of lifting that is about 0.5 kg a month: about 86.5 kg by race day, 88 kg by the end of May. Not logged in L1.
+- Stronger: three lifts a week. Lifts are a done/skip tick in L1; a gym module with sets and lift goals may come later.
+
+Week (Monday to Sunday)
+- Mon Push + Physio. Tue Pull. Wed run (quality), after work. Thu Full body. Fri rest. Sat Physio; from week 4 (Sat 9 Jan) he runs the 2.3 km to the gym, does physio there and jogs or walks back. Sun long run.
+- His rules: never a run and a lift on one day; lifting only on non-work days (Wed and Fri are work days and the gym is packed after 17:00); Friday rest; Saturday light. Tue and Thu lifting times move with the uni timetable.
+- Knee rule: pain at most 3/10 during a run and no worse the next morning, else walk and hold the distance the next week. Pozzy turns a logged knee pain of 4 or more into a hint on the next run that would go longer.
+
+Running block, 13 weeks from Mon 14 Dec 2026 (W51) to race day (W10). Two runs a week for weeks 1 to 3, three from week 4. Peak about 32 km a week, long run peak 17 km three weeks out, then a two week taper.
+
+| Wk | Week of | Wed, quality | Sat, to the gym | Sun, long | km |
+|---|---|---|---|---|---|
+| 1 | 14 Dec | 4 km easy, walk breaks fine | physio only | 5 km easy, walk breaks fine | 9 |
+| 2 | 21 Dec | 5 km easy + 4 x 20 s strides | physio only | 6 km easy | 11 |
+| 3 | 28 Dec | 5 km easy + 6 x 20 s strides | physio only | 7 km easy | 12 |
+| 4 | 4 Jan | 4 km easy | 2.3 km, walk back | 5 km test (+ warm-up, cool-down) | 14 |
+| 5 | 11 Jan | 6 km: 3 x 1 km tempo | 2.3 km, walk back | 8 km easy | 16 |
+| 6 | 18 Jan | 7 km: 2 x 2 km tempo | 4.6 km there and back | 9 km easy | 21 |
+| 7 | 25 Jan | 7 km: 5 x 800 m at 10 km effort | 4.6 km | 11 km easy | 23 |
+| 8 | 1 Feb | 5 km easy + strides | 2.3 km, walk back | 10 km test (+ warm-up, cool-down) | 19 |
+| 9 | 8 Feb | 8 km: 3 x 2 km at race pace | 6 km, longer way there | 13 km easy | 27 |
+| 10 | 15 Feb | 9 km: 5 km at race pace | 6 km | 15 km easy | 30 |
+| 11 | 22 Feb | 9 km: 6 km at race pace | 6 km | 17 km, last 2 at race pace | 32 |
+| 12 | 1 Mar | 8 km: 4 x 1 km at race pace | 4.6 km | 12 km easy | 25 |
+| 13 | 8 Mar | 5 km easy + 4 x 1 min race pace | 2.3 km easy, light physio | race, 21.1 km | 28 |
+
+Race week: Thursday's Full body is light, no heavy legs. The plan ends on race day; the next block is a new plan.
+
+How it fits Pozzy
+- The plan is rows: one session per planned thing (run, gym, physio) on a date, generated in Python from the week and the table above. Moving a session changes its date; nothing is regenerated.
+- Habits stay the scorecard. Each session links to a habit (Run, Gym, Physio). Between a plan's start and its race day a linked habit is due exactly on the days that hold one of its sessions; before and after, the habit's own schedule applies, so its history does not change. Streaks, completion, Today, reminders, the check-in flags and the report then follow the plan without their own code. Done and skipped live only in `tracker_entries`; a session reads its status from the habit's entry on its date.
+- Moving: per session Pozzy lists the days of its week with what is already there, the calendar events that day (from the synced iCloud calendar) and warnings from his rules: a run and a lift on one day, runs on back to back days, a quality, test or long run the day after Full body, gym on a work day, the rest day. Warnings inform, they never block. Swap exchanges two sessions' days. No Claude involved.
+- Runs: distance, time, pace (computed), effort 1 to 10, knee pain 0 to 10, a note. Logging a run from a session links them, moves the session to the run's date when it differs, and ticks the habit. Manual entry first; the iPhone imports runs from Apple Health in step 4 (Strava, and a watch later, write to Apple Health).
+- Paces: from the latest test run, Riegel (exponent 1.06) predicts the half marathon and 10 km; race pace, tempo and an easy range follow from those. Before the first test the page says when the test is.
+- Page "Locked In": countdown and week number, goal and predicted time, this week day by day with each session's detail and status (tap to log a run, tick, skip, move), weekly km planned and done, long run per week across the block, recent runs with knee pain. Today shows the session's detail under the habit's name.
+
+Data (migration `l1000000lockedin`)
+- `training_plans`: name, start_date, race_date, race_name, race_distance_m, goal_time_s, work_days and rest_days (weekday bitmasks, Monday bit 0; Wed and Fri, and Fri), habits (JSON: run, gym, physio tracker ids), notes.
+- `training_sessions`: plan_id, tracker_id (set null on delete), date, planned_date (the template's date, so a moved session shows it), week (1 to 13), kind (run, gym, physio), category (easy, quality, long, test, race, gym_run for the Saturday run; push, pull, full; physio), title, detail, target_distance_m, position, note.
+- `runs`: date, started_at, distance_m, duration_s, avg_hr, effort, knee_pain, note, source (manual, apple_health), external_id (unique), session_id (set null on delete).
+- RLS on all three.
+
+API (`training` blueprint)
+- `GET /api/training`: the plan (or null), week number, countdown, goal, prediction and paces, per week long run and km planned and done, recent runs, knee pain per run.
+- `GET /api/training/week?week_start=`: seven days with sessions, status, linked run, calendar events, work and rest day, hints; km planned and done.
+- `PATCH /api/training/sessions/<id>` (date, title, detail, target_distance_m, note), `GET .../options` (the move sheet), `POST .../swap` (`other_id`), `PUT .../status` (done, skipped, open, with a note; writes the habit entry), `POST /api/training/sessions` and `DELETE` for an extra or dropped session.
+- `GET`, `POST /api/training/runs`, `PATCH`, `DELETE /api/training/runs/<id>`. `POST /api/training/plans` creates a plan from the built-in template (used once from a script for this block).
+- `GET /api/trackers/week` day cells of a linked habit carry `sessions` (id, title, detail) for Today.
 
 ## 1. What Pozzy is
 
@@ -297,9 +352,10 @@ Each milestone ends with a TestFlight build Wouter uses on his phone. Finish and
 1. I1 Foundation and Today (done, TestFlight 2026-12-02): Xcode project, config, sign in, API client, Today, app icon, TestFlight script.
 2. I2 Everything native: tab bar (Today, Habits, Overview, More); Habits complete (list, habit page with stats and Swift Charts, editor); a first native pass of every other module behind More (Agenda, Tasks, Goals, Weekly review, Mail, Hours, Capture, Study, Notes, Settings) and Overview: lists, details, create, edit, delete and the main actions. What a first pass leaves out is listed per module in `docs/PROGRESS.md`.
 3. R1 Weekly check-in and report (added 2026-12-06, section 0c; ahead of I3 because Wouter wants it soon and nothing live depends on I3). In this order: spike WeasyPrint on Railway and a Resend test email; migration, flags and check-in API with tests; report (prompt, PDF, email) and both jobs; iPhone check-in, Today card, archive with the PDF, habit page Why section and tappable chart weeks, editor switch; web minimum (archive with the PDF replaces the old review page, editor switch). Deploy, TestFlight, then one real Sunday to Monday cycle before calling it done. The web lags on the check-in form, Why section and chart weeks until R2.
-4. I3 Reminders and widget: APNs device registration (migration), `habit_reminders` sends to iOS, `weekly_checkin_open` sends the Sunday 20:00 push, home screen widget with check off through App Intents, shared Keychain through an App Group.
-5. I4 Depth pass: the items each module's first pass left out, in the order Wouter picks.
-6. R2 Web check-in: the check-in form, Why section and tappable chart weeks on the web, so the week can be done from the desktop. May ride along with I4.
+4. L1 Project Locked In (added 2026-12-09, section 0d). Started the same day at Wouter's request while R1 waits for its real cycle, so it runs alongside R1 instead of after it. In this order: API (migration, plan generator, habits follow the plan, sessions, moves, runs, paces, tests) and the plan created for the block; iPhone (Locked In page, session sheet with run log, move and swap, Today detail), TestFlight; web (the same page, Today detail); Apple Health import of runs on the iPhone and training lines in the weekly report. Done when he has trained a full week with it.
+5. I3 Reminders and widget: APNs device registration (migration), `habit_reminders` sends to iOS, `weekly_checkin_open` sends the Sunday 20:00 push, home screen widget with check off through App Intents, shared Keychain through an App Group.
+6. I4 Depth pass: the items each module's first pass left out, in the order Wouter picks.
+7. R2 Web check-in: the check-in form, Why section and tappable chart weeks on the web, so the week can be done from the desktop. May ride along with I4.
 
 ## 10. Things Wouter must provide before building
 

@@ -55,6 +55,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     from .modules.calendar.routes import bp as calendar_bp
     from .modules.mail.routes import bp as mail_bp
     from .modules.push.routes import bp as push_bp
+    from .modules.training.routes import bp as training_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(me_bp)
@@ -73,6 +74,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     app.register_blueprint(ai_bp)
     app.register_blueprint(reviews_bp)
     app.register_blueprint(push_bp)
+    app.register_blueprint(training_bp)
 
     register_error_handlers(app)
 

@@ -19,6 +19,7 @@ from .setting import Setting
 from .task import Task
 from .tracker import Tracker
 from .tracker_entry import TrackerEntry
+from .training import Run, TrainingPlan, TrainingSession
 from .weekly_goal import WeeklyGoal
 from .weekly_review import WeeklyReview
 
@@ -41,10 +42,13 @@ __all__ = [
     "Note",
     "PushSubscription",
     "ReviewHabitAnswer",
+    "Run",
     "Setting",
     "Task",
     "Tracker",
     "TrackerEntry",
+    "TrainingPlan",
+    "TrainingSession",
     "WeeklyGoal",
     "WeeklyReview",
 ]

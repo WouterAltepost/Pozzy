@@ -14,6 +14,7 @@ from ...models import Area, Tracker, TrackerEntry
 from ...models.tracker import ALL_DAYS
 from ...utils.dates import today_local, week_start_of
 from ...utils.validation import ValidationError, to_uuid
+from ..training import plan_days
 
 GRID_TYPES = ("daily_bool", "weekly_count")
 
@@ -209,6 +210,10 @@ def is_due(tracker: Tracker, day: date, by_date: dict) -> bool:
     days have passed since it was last done (or right away when it was never done)."""
     if is_weekly(tracker):
         return True
+    # A training plan drives a linked habit between its start and race day (plan 0d).
+    plan = plan_days.for_tracker(tracker.id)
+    if plan is not None and plan.covers(day):
+        return day in plan.by_date
     schedule = tracker.schedule or "daily"
     if schedule == "weekdays":
         return bool(((tracker.schedule_days or ALL_DAYS) >> day.weekday()) & 1)
@@ -290,7 +295,7 @@ def streak(tracker: Tracker, entries_by_date: dict, today: date) -> int:
 
 def _cell(t: Tracker, d: date, by_date: dict, today: date) -> dict:
     e = by_date.get(d)
-    return {
+    cell = {
         "date": d.isoformat(),
         "value": e.value if e else None,
         "note": e.note if e else None,
@@ -298,6 +303,12 @@ def _cell(t: Tracker, d: date, by_date: dict, today: date) -> dict:
         "met": _day_met(t, e),
         "due": is_due(t, d, by_date),
     }
+    # Days inside a training plan carry that day's sessions, so Today can show
+    # "Long run · 8 km easy" under the habit's name.
+    plan = plan_days.for_tracker(t.id)
+    if plan is not None and plan.covers(d):
+        cell["sessions"] = plan.by_date.get(d, [])
+    return cell
 
 
 def _week_row(t: Tracker, by_date: dict, areas: dict, start: date, end: date, today: date) -> dict:
@@ -327,7 +338,16 @@ def _week_row(t: Tracker, by_date: dict, areas: dict, start: date, end: date, to
         "streak": current,
         "best_streak": best,
         "next_due": nd.isoformat() if nd else None,
+        "training_plan": _plan_info(t, today),
     }
+
+
+def _plan_info(t: Tracker, today: date) -> dict | None:
+    """The training plan driving this habit today or later, for "Follows Project Locked In"."""
+    plan = plan_days.for_tracker(t.id)
+    if plan is None or plan.race_date is None or plan.race_date < today:
+        return None
+    return {"name": plan.plan_name, "race_date": plan.race_date.isoformat()}
 
 
 def _history_for(trackers: list[Tracker], until: date) -> dict:

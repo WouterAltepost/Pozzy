@@ -11,7 +11,8 @@ DATABASE_URL is a SQLite URL, because it drops every table first.
 Then run the app or the UI tests against it (see ios/PozzyUITests/TodayFlowUITests.swift):
     TEST_RUNNER_POZZY_API_BASE=http://127.0.0.1:5055 TEST_RUNNER_POZZY_DEV_TOKEN=$(cat /tmp/pozzy-dev-token) \
       xcodebuild -project ios/Pozzy.xcodeproj -scheme Pozzy -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test
-The token is printed on stdout; everything else goes to stderr.
+The token is printed on stdout; everything else goes to stderr. SEED_LOCKED_IN=1 adds a
+Project Locked In plan (plan 0d) that started last Monday, with Running and Physio habits.
 """
 import os
 import random
@@ -110,6 +111,29 @@ with app.app_context():
         db.session.add(WeeklyReview(week_start=monday))
         db.session.commit()
     print(f"check-ins: {monday - timedelta(days=21)} old review, {two_ago} reported, {last} draft, {monday} empty", file=sys.stderr)
+
+    # Project Locked In (plan 0d), only with SEED_LOCKED_IN=1 so the other UI tests keep their
+    # seed: a plan that started last Monday, last week trained with the Wednesday run moved to
+    # Thursday and Saturday's physio skipped, this week done up to yesterday.
+    if os.environ.get("SEED_LOCKED_IN") == "1":
+        from app.models import TrainingSession  # noqa: E402
+        from app.modules.training import service as training  # noqa: E402
+
+        running = service.create_tracker({"name": "Running", "type": "daily_bool", "icon": "run", "area_id": areas["Health"], "ask_in_review": True})
+        physio = service.create_tracker({"name": "Physio", "type": "daily_bool", "icon": "stretch", "area_id": areas["Health"]})
+        start = dates.week_start_of(today) - timedelta(days=7)
+        plan = training.create_plan(start_date=start, goal_time_s=6600, habits={"run": running, "gym": by_name["Gym"], "physio": physio})
+        sessions = db.session.query(TrainingSession).filter(TrainingSession.plan_id == plan.id, TrainingSession.date < today).order_by(TrainingSession.date).all()
+        for s in sessions:
+            if s.kind == "run" and s.date == start + timedelta(days=2):
+                training.create_run({"date": s.date + timedelta(days=1), "distance_m": 4100, "duration_s": 1520, "effort": 4, "knee_pain": 1}, s)
+            elif s.kind == "run":
+                training.create_run({"date": s.date, "distance_m": s.target_distance_m or 5000, "duration_s": round((s.target_distance_m or 5000) * 0.37), "effort": 5, "knee_pain": 2}, s)
+            elif s.kind == "physio" and s.date == start + timedelta(days=5):
+                training.set_status(s, "skipped", "Hungover")
+            else:
+                training.set_status(s, "done")
+        print(f"locked in: plan from {start}, {len(sessions)} sessions before today filled", file=sys.stderr)
 
     claims = {"sub": "00000000-0000-0000-0000-000000000001", "email": "dev@local", "aud": "authenticated",
               "role": "authenticated", "exp": int(time.time()) + 7 * 86400}
