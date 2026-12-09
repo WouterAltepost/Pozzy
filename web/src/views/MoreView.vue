@@ -5,7 +5,7 @@
 import { useRouter } from 'vue-router'
 import {
   PhCalendarBlank, PhCaretRight, PhCheckSquare, PhClipboardText, PhEnvelopeSimple, PhGearSix, PhGraduationCap,
-  PhLightning, PhMoon, PhTarget, PhTimer,
+  PhLightning, PhMoon, PhPersonSimpleRun, PhTarget, PhTimer,
 } from '@phosphor-icons/vue'
 import { useTheme } from '../composables/useTheme'
 import { tick } from '../lib/haptics'
@@ -17,6 +17,7 @@ const theme = useTheme()
 
 // Tile colours are iOS system colours, one per row, like the Settings app.
 const groups = [
+  [{ name: 'lockedin', label: 'Locked In', icon: PhPersonSimpleRun, color: '#30B0C7' }],
   [
     { name: 'agenda', label: 'Agenda', icon: PhCalendarBlank, color: '#FF3B30' },
     { name: 'tasks', label: 'Tasks', icon: PhCheckSquare, color: '#007AFF' },

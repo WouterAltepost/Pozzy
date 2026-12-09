@@ -136,7 +136,7 @@ API (`training` blueprint)
 - `GET /api/training/week?week_start=`: seven days with sessions, status, linked run, calendar events, work and rest day, hints; km planned and done.
 - `PATCH /api/training/sessions/<id>` (date, title, detail, target_distance_m, note), `GET .../options` (the move sheet), `POST .../swap` (`other_id`), `PUT .../status` (done, skipped, open, with a note; writes the habit entry), `POST /api/training/sessions` and `DELETE` for an extra or dropped session.
 - `GET`, `POST /api/training/runs`, `PATCH`, `DELETE /api/training/runs/<id>`. `POST /api/training/plans` creates a plan from the built-in template (used once from a script for this block).
-- `GET /api/trackers/week` day cells of a linked habit carry `sessions` (id, title, detail) for Today.
+- `GET /api/trackers/week` day cells of a linked habit carry `sessions` (id, kind, category, title, detail) for Today, and its row carries `training_plan` (name, race date). A run cannot be dated after today.
 
 ## 1. What Pozzy is
 

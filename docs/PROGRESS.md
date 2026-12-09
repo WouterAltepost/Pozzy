@@ -10,7 +10,16 @@ Decisions from the session: week Mon Push + Physio, Tue Pull, Wed run after work
 - Production: plan created from Mon 14 Dec, goal 1:50, 101 sessions; Gym Workout (existing, daily before the plan), Run and Physio (new; own schedule Wed+Sun and Mon+Sat outside the plan, so this week already shows Run today and Sunday, Physio Saturday: a free week 0, skip if not wanted).
 - Tests: 290 pass (14 new in `tests/a/test_training.py`). Migration up, down, up on SQLite and `flask db check` clean.
 
-Next: step 2 iPhone (Locked In page, session sheet with run log, move and swap, Today detail) and TestFlight; step 3 web; step 4 Apple Health import and training lines in the report.
+Steps 2 (iPhone) and 3 (web), built the same day by two agents against their own local stacks, checked by the lead (screenshots, diffs, own build and tests):
+- iPhone `Features/Training`: Locked In in More (page with countdown, goal, prediction or next test, week by week with events, km and sessions, long run chart, recent runs), session sheet (Log run, Done, Skip with note, Undo, knee hint with Hold, runs with delete, Move with day options, warnings and Swap), shared run log sheet (date capped at today, decimal comma, read-back footer). Today shows the session under the habit's name; the check-in sheet offers Log run on a run day. 130 unit tests pass, zero compiler warnings; UI tests `TrainingFlowUITests` (two flows) and `AppSmokeUITests` pass on fresh `SEED_LOCKED_IN=1` seeds.
+- Web: `/locked-in` (Habits group, phone More), `api/training.js`, `stores/training.js`, `lib/training.js`, `components/training/*`; Today's HabitRow shows the session line. `npm run build` clean; flows checked in headless Chrome at 1440 and 390, light and dark.
+- API: `POST /api/training/runs` refuses a date after today (found by the web agent). 290 tests pass.
+
+Blocked: the Railway trial expired on or before 2026-12-09, so neither push deployed and `railway up` is refused. Production runs the 7 Dec code; the migration and the plan are in the database and the old code ignores them. Wouter picks a Railway plan; then commit, deploy api and web, check `/api/training`, then TestFlight.
+
+Open: logging a run on another day moves its session without the move warnings (only PATCH and options give them). Not verified: real device, large Dynamic Type, the page before the block starts on the iPhone.
+
+Next: unblock Railway, deploy, TestFlight; step 4 Apple Health import (Strava already writes to Apple Health) and training lines in the report.
 
 ## Weekly check-in and report scoped, 2026-12-06 (nothing built)
 

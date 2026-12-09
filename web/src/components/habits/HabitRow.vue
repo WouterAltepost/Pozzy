@@ -7,6 +7,7 @@ import { PhCheck, PhFlame, PhNotePencil, PhPlus, PhSkipForward } from '@phosphor
 import HabitIcon from './HabitIcon.vue'
 import { useLongPress } from '../../composables/useLongPress'
 import { cellOf, dayState, fmt, isBool, isCount, isWeekly, nextDueLabel, scheduleLabel, unitOf } from '../../lib/habits'
+import { sessionLine } from '../../lib/training'
 
 const props = defineProps({
   tracker: { type: Object, required: true },
@@ -22,6 +23,9 @@ const state = computed(() => dayState(t.value, cell.value, props.today))
 const weekly = computed(() => isWeekly(t.value))
 const done = computed(() => (weekly.value ? Boolean(t.value.week_met) : state.value === 'done'))
 const skipped = computed(() => state.value === 'skipped')
+// A day of a training plan (plan 0d) says what it holds, "Long run · 6 km easy", in place of
+// the schedule, which the plan has taken over.
+const planLine = computed(() => sessionLine(cell.value?.sessions))
 
 const meta = computed(() => {
   const parts = []
@@ -34,7 +38,8 @@ const meta = computed(() => {
     if (v) parts.push(`${fmt(v)}${target ? ' / ' + fmt(target) : ''} ${unitOf(t.value)}`.trim())
     else if (target) parts.push(`Goal ${fmt(target)} ${unitOf(t.value)}`.trim())
   }
-  if (state.value === 'off') parts.push(`Next ${nextDueLabel(t.value.next_due, props.today).toLowerCase()}`)
+  if (planLine.value) parts.push(planLine.value)
+  else if (state.value === 'off') parts.push(`Next ${nextDueLabel(t.value.next_due, props.today).toLowerCase()}`)
   else if (t.value.schedule !== 'daily' && !weekly.value) parts.push(scheduleLabel(t.value))
   return parts.join(' · ')
 })

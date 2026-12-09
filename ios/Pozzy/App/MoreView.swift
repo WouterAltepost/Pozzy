@@ -7,7 +7,7 @@ struct MoreView: View {
     @State private var confirmSignOut = false
 
     private let groups: [[AppModule]] = [
-        [.agenda, .tasks, .goals, .review],
+        [.agenda, .tasks, .goals, .review, .training],
         [.mail, .hours, .capture, .study, .notes],
         [.settings],
     ]

@@ -10,12 +10,15 @@ struct CheckInSheet: View {
     let today: Day
     let onSave: (EntryStatus, Double, String) async -> Bool
     let onClear: () async -> Bool
+    /// Given, a day holding a run session of a training plan offers Log run (plan 0d).
+    var onRunLogged: ((TrainingRun) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @State private var mode: Mode = .done
     @State private var value: Double = 0
     @State private var note = ""
     @State private var busy = false
+    @State private var loggingRun: TrainingRunTarget?
     @FocusState private var noteFocused: Bool
 
     private var cell: HabitDay? { habit.cell(on: day) }
@@ -39,6 +42,19 @@ struct CheckInSheet: View {
                     .listRowInsets(EdgeInsets())
                 } footer: {
                     Text(footer)
+                }
+
+                if let session = cell?.runSession, onRunLogged != nil {
+                    Section {
+                        Button {
+                            loggingRun = TrainingRunTarget(sessionID: session.id, title: session.title, date: day)
+                        } label: {
+                            Label("Log run", systemImage: "figure.run")
+                        }
+                        .accessibilityIdentifier("checkin-log-run")
+                    } footer: {
+                        Text(TrainingFormat.habitLine([session]) ?? session.title)
+                    }
                 }
 
                 if mode == .done && !habit.isBool {
@@ -94,10 +110,18 @@ struct CheckInSheet: View {
         }
         .presentationDetents(habit.isBool ? [.medium, .large] : [.large])
         .onAppear(perform: fill)
+        .sheet(item: $loggingRun) { target in
+            TrainingRunLogSheet(target: target) { run in
+                onRunLogged?(run)
+                dismiss()
+            }
+        }
     }
 
     private var footer: String {
         let dayLabel = day == today ? "Today" : HabitFormat.shortDay(day)
+        // While a training plan decides the due days, its name says more than the schedule.
+        if cell?.sessions != nil, let plan = habit.trainingPlan { return "\(dayLabel) · Follows \(plan.name)" }
         return "\(dayLabel) · \(habit.scheduleLabel)"
     }
 

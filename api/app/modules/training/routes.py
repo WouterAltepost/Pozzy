@@ -254,6 +254,8 @@ def create_run():
     body = require_object(request.get_json(silent=True))
     fields = _run_fields(body, partial=False)
     fields["date"] = parse_date(body, "date") or today_local()
+    if fields["date"] > today_local():
+        return fail("validation_error", "A run cannot be dated in the future", 400)
     fields["source"] = parse_enum(body, "source", RUN_SOURCES, default="manual")
     fields["external_id"] = parse_str(body, "external_id", max_len=100)
     session = None

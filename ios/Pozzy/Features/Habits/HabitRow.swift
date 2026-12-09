@@ -60,7 +60,11 @@ struct HabitRow: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(habit.streak) \(habit.isWeekly ? "week" : "day") streak")
             }
-            if !meta.isEmpty {
+            // A day of a training plan says what it holds ("Long run · 6 km easy") instead of
+            // the schedule, which the plan has taken over.
+            if let session = TrainingFormat.habitLine(cell?.sessions ?? []) {
+                Text(session).lineLimit(1).truncationMode(.tail)
+            } else if !meta.isEmpty {
                 Text(meta).lineLimit(1).truncationMode(.tail)
             }
             if let note = cell?.note, !note.isEmpty {

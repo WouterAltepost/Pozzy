@@ -7,6 +7,8 @@ export const NAV = [
   { path: '/', name: 'home', label: 'Today', view: () => import('../views/TodayView.vue') },
   { path: '/trackers', name: 'trackers', label: 'Habits', view: () => import('../views/TrackersView.vue') },
   { path: '/trackers/:id', name: 'habit', label: 'Habit', view: () => import('../views/HabitView.vue'), hidden: true },
+  // Project Locked In (plan 0d): the training block up to the half marathon.
+  { path: '/locked-in', name: 'lockedin', label: 'Locked In', view: () => import('../views/LockedInView.vue') },
   { path: '/overview', name: 'overview', label: 'Overview', view: () => import('../views/HomeView.vue') },
   { path: '/agenda', name: 'agenda', label: 'Agenda', view: () => import('../views/AgendaView.vue') },
   { path: '/tasks', name: 'tasks', label: 'Tasks', view: () => import('../views/TasksView.vue') },
@@ -25,7 +27,7 @@ export const NAV = [
 
 // Navigation groups, shared by the desktop sidebar and the phone drawer.
 export const NAV_GROUPS = [
-  { label: 'Habits', names: ['home', 'trackers'] },
+  { label: 'Habits', names: ['home', 'trackers', 'lockedin'] },
   { label: 'Plan', names: ['overview', 'agenda', 'tasks', 'goals', 'review'] },
   { label: 'More', names: ['mail', 'hours', 'capture', 'study'] },
 ]

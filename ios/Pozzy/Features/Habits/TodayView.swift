@@ -89,6 +89,11 @@ struct TodayView: View {
                 },
                 onClear: {
                     await perform { try await store.clear(habit, on: day) }
+                },
+                onRunLogged: { run in
+                    successTrigger += 1
+                    toast = ToastMessage(text: "Run logged: \(TrainingFormat.km(run.distanceM)) in \(TrainingFormat.duration(run.durationS))")
+                    Task { await store.load() }
                 }
             )
         }

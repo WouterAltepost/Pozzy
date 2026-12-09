@@ -4,7 +4,7 @@ import SwiftUI
 /// A module's screen is `<Name>RootView` in `Features/<Name>/`: it sets its own navigation
 /// title and is pushed onto the More tab's navigation stack (it has no NavigationStack itself).
 enum AppModule: String, CaseIterable, Identifiable, Hashable {
-    case agenda, tasks, goals, review, mail, hours, capture, study, notes, settings
+    case agenda, tasks, goals, review, training, mail, hours, capture, study, notes, settings
 
     var id: String { rawValue }
 
@@ -14,6 +14,7 @@ enum AppModule: String, CaseIterable, Identifiable, Hashable {
         case .tasks: "Tasks"
         case .goals: "Goals"
         case .review: "Weekly review"
+        case .training: "Locked In"
         case .mail: "Mail"
         case .hours: "Hours"
         case .capture: "Capture"
@@ -29,6 +30,7 @@ enum AppModule: String, CaseIterable, Identifiable, Hashable {
         case .tasks: "checklist"
         case .goals: "target"
         case .review: "list.clipboard"
+        case .training: "figure.run"
         case .mail: "envelope.fill"
         case .hours: "timer"
         case .capture: "bolt.fill"
@@ -44,6 +46,7 @@ enum AppModule: String, CaseIterable, Identifiable, Hashable {
         case .tasks: Color(red: 0.0, green: 0.48, blue: 1.0)
         case .goals: Color(red: 1.0, green: 0.58, blue: 0.0)
         case .review: Color(red: 0.69, green: 0.32, blue: 0.87)
+        case .training: Color(red: 1.0, green: 0.22, blue: 0.37)
         case .mail: Color(red: 0.20, green: 0.67, blue: 0.86)
         case .hours: Color(red: 0.35, green: 0.34, blue: 0.84)
         case .capture: Color(red: 1.0, green: 0.75, blue: 0.0)
@@ -60,6 +63,7 @@ enum AppModule: String, CaseIterable, Identifiable, Hashable {
         case .tasks: TasksRootView()
         case .goals: GoalsRootView()
         case .review: ReviewRootView()
+        case .training: TrainingRootView()
         case .mail: MailRootView()
         case .hours: HoursRootView()
         case .capture: CaptureRootView()

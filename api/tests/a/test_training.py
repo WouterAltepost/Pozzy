@@ -216,7 +216,10 @@ def test_log_run_from_session(client, headers, plan, frozen):
     assert _row(client, headers, "Run")["days"][3]["met"] is False
 
 
-def test_extra_run_and_idempotent_import(client, headers, plan):
+def test_extra_run_and_idempotent_import(client, headers, plan, frozen):
+    frozen["today"] = date(2026, 12, 20)
+    future = client.post("/api/training/runs", json={"date": "2026-12-21", "distance_m": 3000, "duration_s": 1100}, headers=headers)
+    assert future.status_code == 400
     body = {"date": "2026-12-15", "distance_m": 3000, "duration_s": 1100, "source": "apple_health", "external_id": "hk-1"}
     first = client.post("/api/training/runs", json=body, headers=headers)
     assert first.status_code == 201 and first.get_json()["data"]["session_id"] is None

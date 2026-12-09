@@ -29,8 +29,29 @@ nonisolated struct HabitDay: Decodable, Hashable, Sendable {
     var status: EntryStatus?
     var met: Bool
     var due: Bool
+    /// The training sessions of this habit on this day while a plan drives it (plan 0d). Absent
+    /// outside a plan and in answers from before Locked In.
+    var sessions: [HabitDaySession]?
 
     var hasEntry: Bool { value != nil || status != nil }
+
+    /// The run session of the day, which the check-in sheet can log a run against.
+    var runSession: HabitDaySession? { sessions?.first { $0.kind == .run } }
+}
+
+/// A training session on a habit's day, as the week grid sends it: enough for one line on Today.
+nonisolated struct HabitDaySession: Decodable, Identifiable, Hashable, Sendable {
+    let id: String
+    var kind: TrainingKind
+    var category: String
+    var title: String
+    var detail: String?
+}
+
+/// The training plan driving a habit now or later ("Follows Project Locked In").
+nonisolated struct HabitTrainingPlan: Decodable, Hashable, Sendable {
+    var name: String
+    var raceDate: Day
 }
 
 /// A habit as one row of `GET /api/trackers/week`: the tracker, its seven days, and the week's
@@ -61,6 +82,8 @@ nonisolated struct Habit: Decodable, Identifiable, Hashable, Sendable {
     var streak: Int
     var bestStreak: Int
     var nextDue: Day?
+    /// Set while a training plan decides this habit's due days; nil in older answers too.
+    var trainingPlan: HabitTrainingPlan?
 }
 
 nonisolated struct WeekGrid: Decodable, Sendable {

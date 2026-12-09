@@ -42,7 +42,7 @@ final class AppSmokeUITests: XCTestCase {
 
         app.tabBars.buttons["More"].tap()
         XCTAssertTrue(app.navigationBars["More"].waitForExistence(timeout: 10))
-        let modules = ["Agenda", "Tasks", "Goals", "Weekly review", "Mail", "Hours", "Capture", "Study", "Notes", "Settings"]
+        let modules = ["Agenda", "Tasks", "Goals", "Weekly review", "Locked In", "Mail", "Hours", "Capture", "Study", "Notes", "Settings"]
         for (index, module) in modules.enumerated() {
             let row = app.buttons[module].firstMatch
             if !row.isHittable { app.swipeUp() }
