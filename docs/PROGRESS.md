@@ -1,5 +1,17 @@
 # Pozzy progress
 
+## L1 Project Locked In scoped, step 1 API, 2026-12-09 (migration applied, plan created, deployed)
+
+Wouter wants a locked-in weekly plan for gym, running and knee physio up to his half marathon on Sun 14 Mar 2027 (plan section 0d, milestone L1 in 9b). He chose to build now, alongside R1's wait for its first real cycle, instead of after it.
+
+Decisions from the session: week Mon Push + Physio, Tue Pull, Wed run after work, Thu Full body, Fri rest, Sat Physio (from week 4 the run to the gym first), Sun long run; never a run and a lift on one day, no gym on work days (Wed, Fri). Starts from under 5 km; goal under 1:50 is a stretch, tests in week 4 and 8 decide. Bulk 85 to 88 kg is guidance only (about 0.5 kg a month, 88 by end of May), nothing logged. Only runs are logged in detail; gym and physio are ticks, a gym module maybe later. Runs come from Strava for now, through Apple Health in step 4. Old week habit Physio archived (5 entries kept); new day habits Run and Physio; all three habits get a check-in card.
+
+- API: models `training_plans`, `training_sessions`, `runs` (migration `l1000000lockedin`, applied to Supabase with Wouter's go, RLS on, no anon/authenticated grants); `modules/training` (template, generator, week view, statuses from the habit's entries, move with warnings, swap, run logging that moves and ticks, Riegel paces and prediction, knee hints and hold); `trackers.is_due` asks `training/plan_days` first, so a linked habit is due on its plan days only between plan start and race day; day cells carry `sessions`, rows carry `training_plan`. Script `scripts/locked_in_setup.py` (list, create with dry run); `local_ios_stack.py` seeds a plan with `SEED_LOCKED_IN=1`.
+- Production: plan created from Mon 14 Dec, goal 1:50, 101 sessions; Gym Workout (existing, daily before the plan), Run and Physio (new; own schedule Wed+Sun and Mon+Sat outside the plan, so this week already shows Run today and Sunday, Physio Saturday: a free week 0, skip if not wanted).
+- Tests: 290 pass (14 new in `tests/a/test_training.py`). Migration up, down, up on SQLite and `flask db check` clean.
+
+Next: step 2 iPhone (Locked In page, session sheet with run log, move and swap, Today detail) and TestFlight; step 3 web; step 4 Apple Health import and training lines in the report.
+
 ## Weekly check-in and report scoped, 2026-12-06 (nothing built)
 
 Wouter wants a Sunday 20:00 check-in about his week and habits, a Claude-written report as a PDF by email on Monday 08:00, and a history to read back why some periods went better. Scoped in plan section 0c; milestone R1 sits ahead of I3 in 9b at his request (as soon as possible), R2 brings the check-in to the web. CLAUDE.md hard rule 8 now names the report as the one email Pozzy sends.
