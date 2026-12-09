@@ -1,6 +1,6 @@
 # Pozzy progress
 
-## L1 Project Locked In scoped, step 1 API, 2026-12-09 (migration applied, plan created, deployed)
+## L1 Project Locked In, steps 1 to 3, 2026-12-09 (migration applied, plan created, deployed b554193; TestFlight build 202612091940)
 
 Wouter wants a locked-in weekly plan for gym, running and knee physio up to his half marathon on Sun 14 Mar 2027 (plan section 0d, milestone L1 in 9b). He chose to build now, alongside R1's wait for its first real cycle, instead of after it.
 
@@ -15,11 +15,11 @@ Steps 2 (iPhone) and 3 (web), built the same day by two agents against their own
 - Web: `/locked-in` (Habits group, phone More), `api/training.js`, `stores/training.js`, `lib/training.js`, `components/training/*`; Today's HabitRow shows the session line. `npm run build` clean; flows checked in headless Chrome at 1440 and 390, light and dark.
 - API: `POST /api/training/runs` refuses a date after today (found by the web agent). 290 tests pass.
 
-Blocked: the Railway trial expired on or before 2026-12-09, so neither push deployed and `railway up` is refused. Production runs the 7 Dec code; the migration and the plan are in the database and the old code ignores them. Wouter picks a Railway plan; then commit, deploy api and web, check `/api/training`, then TestFlight.
+Deployed: the Railway trial had expired, so the first pushes did not deploy; Wouter took a plan the same day. b554193 is live on api and web: `/api/training` answers 401 without a token, health ok, scheduler running, `/locked-in` serves; the production plan reads through the live code (week 1 at 9 km, iCloud events per day). iPhone build 202612091940 uploaded to TestFlight (export succeeded, Apple processing).
 
 Open: logging a run on another day moves its session without the move warnings (only PATCH and options give them). Not verified: real device, large Dynamic Type, the page before the block starts on the iPhone.
 
-Next: unblock Railway, deploy, TestFlight; step 4 Apple Health import (Strava already writes to Apple Health) and training lines in the report.
+Next (Wouter): install build 202612091940 and use Locked In; week 1 starts Mon 14 Dec. Then step 4: Apple Health import of runs (Strava already writes to Apple Health) and training lines in the weekly report.
 
 ## Weekly check-in and report scoped, 2026-12-06 (nothing built)
 
