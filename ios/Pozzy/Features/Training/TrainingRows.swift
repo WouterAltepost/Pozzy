@@ -134,6 +134,7 @@ struct TrainingSessionRow: View {
 }
 
 /// A logged run: the day and what it was for, the distance, then time, pace, effort and knee.
+/// A small pink heart marks a run imported from Apple Health.
 struct TrainingRunRow: View {
     let run: TrainingRun
     var showsSession = true
@@ -143,6 +144,12 @@ struct TrainingRunRow: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(TrainingFormat.day(run.date))
                     .font(.subheadline.weight(.semibold))
+                if run.isFromHealth {
+                    Image(systemName: "heart.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.pink)
+                        .accessibilityLabel("From Apple Health")
+                }
                 if showsSession {
                     Text(run.sessionTitle ?? "Extra run")
                         .font(.subheadline)

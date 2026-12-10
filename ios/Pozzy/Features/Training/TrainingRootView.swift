@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Project Locked In: the countdown and week of the block, goal and prediction, the shown week
 /// day by day (tap a session to log, tick, skip or move it), the long run per week across the
-/// block, and the recent runs with knee pain.
+/// block, and the recent runs with knee pain. Until Apple Health is connected (or the card is
+/// closed) a card offers to import runs; pull to refresh imports too.
 struct TrainingRootView: View {
     var body: some View {
         StoreHost(TrainingStore.init) { store in
@@ -15,8 +16,10 @@ struct TrainingRootView: View {
 struct TrainingScreen: View {
     let store: TrainingStore
 
+    @Environment(TrainingHealthStore.self) private var health
     @State private var opened: TrainingSession?
     @State private var toast: ToastMessage?
+    @State private var connecting = false
 
     private var tint: Color { AppModule.training.color }
 
@@ -24,11 +27,17 @@ struct TrainingScreen: View {
         content
             .navigationTitle("Locked In")
             .navigationBarTitleDisplayMode(.large)
-            .refreshable { await store.load() }
+            .refreshable {
+                await health.importRuns()
+                await store.load()
+            }
             .task { if !store.hasLoaded { await store.load() } }
             // A tick on Today or the Habits tab changes sessions here too.
             .onAppear { if store.hasLoaded { Task { await store.refresh() } } }
+            // An import (the app coming to the front, say) or a rating changed runs.
+            .onChange(of: health.changes) { Task { await store.refresh() } }
             .toast($toast)
+            .trainingHealthToasts($toast)
             .sheet(item: $opened) { session in
                 TrainingSessionSheet(store: store, initial: session) { message in
                     toast = message
@@ -63,6 +72,14 @@ struct TrainingScreen: View {
                     .listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 8, trailing: 4))
             }
             .listSectionSpacing(.compact)
+
+            if health.showsConnectCard {
+                Section {
+                    TrainingHealthConnectCard(busy: connecting, onConnect: connect) {
+                        withAnimation { health.dismissCard() }
+                    }
+                }
+            }
 
             Section {
                 goalTiles(overview)
@@ -356,6 +373,21 @@ struct TrainingScreen: View {
 
     private func step(_ weeks: Int) {
         Task { await store.step(by: weeks) }
+    }
+
+    /// Asks Health for access and imports. New runs come back as the import's toast; with
+    /// nothing new this says it is connected.
+    private func connect() {
+        connecting = true
+        Task {
+            let response = await health.connect()
+            connecting = false
+            if let response, response.newRuns.isEmpty {
+                toast = ToastMessage(text: "Apple Health connected. \(TrainingFormat.importSummary(response))")
+            } else if response == nil, health.lastFailed, let summary = health.lastSummary {
+                toast = ToastMessage(text: summary, isError: true)
+            }
+        }
     }
 
     // MARK: - Long run chart

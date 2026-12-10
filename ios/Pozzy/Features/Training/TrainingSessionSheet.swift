@@ -2,8 +2,10 @@ import SwiftUI
 
 /// One session: what it is, where it stands, the knee hint, and what to do with it. A run is
 /// logged here (or ticked without one); a lift or physio is ticked, skipped with a note, or
-/// undone. Move opens the days it could go to. A finished action closes the sheet and says so on
-/// the page underneath (`onDone`); a refusal from the API stays here as a toast.
+/// undone. Move opens the days it could go to. A run session that is not done lists the week's
+/// extra runs (an imported run ahead of its session, say) to count for it. A finished action
+/// closes the sheet and says so on the page underneath (`onDone`); a refusal from the API stays
+/// here as a toast.
 struct TrainingSessionSheet: View {
     let store: TrainingStore
     let initial: TrainingSession
@@ -24,6 +26,11 @@ struct TrainingSessionSheet: View {
     private var session: TrainingSession { store.session(id: initial.id) ?? initial }
     private var isRun: Bool { session.kind == .run }
     private var isClosed: Bool { session.status == .done || session.status == .skipped }
+    /// Runs of this week that count for no session, which this run session can take.
+    private var extraRuns: [TrainingRun] {
+        guard isRun, session.status != .done else { return [] }
+        return store.extraRuns(inWeekOf: session.date)
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -59,6 +66,10 @@ struct TrainingSessionSheet: View {
                     } footer: {
                         if !hint.isHold { Text("Pozzy suggests; you decide, and the physio has the last word.") }
                     }
+                }
+
+                if !extraRuns.isEmpty {
+                    extraRunsSection
                 }
 
                 actions
@@ -98,16 +109,15 @@ struct TrainingSessionSheet: View {
             .toast($toast)
         }
         .presentationDetents([.medium, .large], selection: $detent)
-        // A knee hint sits above Log run: open tall enough to read both.
-        .onAppear { if !initial.hints.isEmpty { detent = .large } }
+        // A knee hint or an extra run sits above Log run: open tall enough to read both.
+        .onAppear { if !initial.hints.isEmpty || !extraRuns.isEmpty { detent = .large } }
         // The move list is a week of days: give it the whole height.
         .onChange(of: path) { if !path.isEmpty { detent = .large } }
         .sensoryFeedback(.success, trigger: success)
         .sheet(item: $logging) { target in
             TrainingRunLogSheet(target: target) { run in
                 Task { await store.refresh() }
-                let feel = run.kneePain.map { $0 >= 4 ? ". Knee \($0)/10: the next longer run gets a hint" : "" } ?? ""
-                finish(ToastMessage(text: "Run logged: \(TrainingFormat.km(run.distanceM)) in \(TrainingFormat.duration(run.durationS))\(feel)"))
+                finish(.long(TrainingFormat.loggedMessage(run), isError: !run.ruleWarnings.isEmpty))
             }
         }
         .alert("Skip \(session.title)?", isPresented: $skipping) {
@@ -152,6 +162,27 @@ struct TrainingSessionSheet: View {
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var extraRunsSection: some View {
+        Section {
+            ForEach(extraRuns) { run in
+                VStack(alignment: .leading, spacing: 8) {
+                    TrainingRunRow(run: run)
+                    Button { attach(run) } label: {
+                        Label("Count for this session", systemImage: "link")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("training-attach-\(HabitFormat.weekdays[run.date.weekdayIndex])")
+                }
+                .padding(.vertical, 2)
+            }
+        } header: {
+            Text("Extra runs this week")
+        } footer: {
+            Text("Counting a run here moves \(session.title) to that run's day.")
+        }
     }
 
     @ViewBuilder
@@ -237,6 +268,14 @@ struct TrainingSessionSheet: View {
             let updated = try await store.hold(current)
             toast = ToastMessage(text: "\(updated.title) held at \(TrainingFormat.km(updated.targetDistanceM))")
             success += 1
+        }
+    }
+
+    private func attach(_ extra: TrainingRun) {
+        let current = session
+        run {
+            let result = try await store.attach(extra, to: current)
+            finish(.long(TrainingFormat.attachMessage(result.run, session: result.session), isError: !result.run.ruleWarnings.isEmpty))
         }
     }
 

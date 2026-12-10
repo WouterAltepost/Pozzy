@@ -151,6 +151,21 @@ final class TrainingStore {
         await refresh()
     }
 
+    /// The runs of the week on screen that count for no session, when `day` is in that week:
+    /// what a run session there can take (attach).
+    func extraRuns(inWeekOf day: Day) -> [TrainingRun] {
+        guard let week, week.days.contains(where: { $0.date == day }) else { return [] }
+        return week.days.flatMap(\.extraRuns)
+    }
+
+    /// Counts an extra run for a run session; the session moves to the run's day. The answer's
+    /// run says where it came from and which of Wouter's rules that day breaks.
+    func attach(_ run: TrainingRun, to session: TrainingSession) async throws -> TrainingAttachResult {
+        let result: TrainingAttachResult = try await api.send(.post, "/api/training/sessions/\(session.id)/attach", body: TrainingAttachBody(runId: run.id))
+        await refresh()
+        return result
+    }
+
     // MARK: - Private
 
     /// Puts a session the API sent back in place, when it is still on the same day of the week

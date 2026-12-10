@@ -292,3 +292,72 @@ def test_own_report_email_is_filed_without_claude(app, monkeypatch):
     mail_classify.classify_batch(emails)
     assert sent_to_claude == [["b"]]
     assert applied["a"] == ("notification", 4, "rules")
+
+
+def _locked_in(client, headers, start):
+    run = _habit(client, headers, name="Run", icon="run")
+    gym = _habit(client, headers, name="Gym workout", icon="barbell")
+    physio = _habit(client, headers, name="Physio", icon="stretch")
+    res = client.post("/api/training/plans", json={
+        "start_date": start.isoformat(), "goal_time_s": 6600,
+        "habits": {"run": run["id"], "gym": gym["id"], "physio": physio["id"]},
+    }, headers=headers)
+    assert res.status_code == 201, res.get_json()
+    week = client.get(f"/api/training/week?week_start={start.isoformat()}", headers=headers).get_json()["data"]
+    return [s for d in week["days"] for s in d["sessions"]]
+
+
+def test_locked_in_block_numbers_prompt_pdf_and_email(client, headers, monkeypatch, outbox):
+    freeze(monkeypatch, local(2026, 12, 6, 20, 0))
+    sessions = _locked_in(client, headers, WEEK)
+    by_title = {s["title"]: s for s in sessions}
+    # Wednesday's easy run done on Thursday; the long run with a sore knee; Saturday's physio skipped.
+    assert client.post("/api/training/runs", json={"date": "2026-12-03", "distance_m": 4100, "duration_s": 1500, "effort": 4, "knee_pain": 1}, headers=headers).status_code == 201
+    assert client.post("/api/training/runs", json={"date": "2026-12-06", "distance_m": 5000, "duration_s": 1900, "effort": 6, "knee_pain": 5}, headers=headers).status_code == 201
+    for title in ("Push", "Pull", "Full body"):
+        assert client.put(f"/api/training/sessions/{by_title[title]['id']}/status", json={"status": "done"}, headers=headers).status_code == 200
+    physio = [s for s in sessions if s["kind"] == "physio"]
+    assert client.put(f"/api/training/sessions/{physio[0]['id']}/status", json={"status": "done"}, headers=headers).status_code == 200
+    assert client.put(f"/api/training/sessions/{physio[1]['id']}/status", json={"status": "skipped", "note": "Hungover"}, headers=headers).status_code == 200
+
+    data = report.build_data(WEEK, local(2026, 12, 7, 8, 0))
+    t = data["training"]
+    assert (t["week"], t["weeks_total"], t["km_planned"], t["km_done"], t["knee_max"]) == (1, 13, 9, 9.1, 5)
+    assert t["kinds"]["run"] == {"done": 2, "total": 2, "skipped": 0, "missed": 0}
+    assert t["kinds"]["physio"] == {"done": 1, "total": 2, "skipped": 1, "missed": 0}
+    assert t["long"]["done_m"] == 5000 and t["long"]["status"] == "done"
+    assert t["moved"] == [{"title": "Easy run", "from": "Wed 2 Dec", "to": "Thu 3 Dec"}]
+    assert t["skipped"][0]["note"] == "Hungover"
+    assert t["next_test"]["title"] == "5 km test" and t["next_week"]["week"] == 2
+
+    p = report.prompt_payload(data)["training"]
+    assert p["plan_week"] == "1 of 13" and p["highest_knee_pain"] == 5 and p["goal"] == "1:50:00"
+    assert p["runs"][1] == {"day": "Sun", "counted_for": "Long run", "km": "5", "time": "31:40", "pace_per_km": "6:20", "effort_1_to_10": 6, "knee_pain_0_to_10": 5}
+    assert p["skipped"] == ['Physio on Sat ("Hungover")']
+    view = report.training_view(t)
+    assert view["title"] == "Project Locked In · week 1 of 13"
+    assert view["tiles"][0] == ("Sessions", "6/7", "Runs 2/2 · Gym 3/3 · Physio 1/2")
+    assert view["runs"][1]["knee_high"] and not view["runs"][0]["knee_high"]
+    assert view["pred_line"] == "The 5 km test on Sun 27 Dec sets the prediction and the paces."
+    assert report.fallback_text(data)["training"] == ""
+
+    row = report.generate(WEEK, local(2026, 12, 7, 8, 0))
+    assert "Project Locked In week 1 of 13: 9.1 of 9 km run, 6 of 7 sessions done." in report.email_body(row)
+    try:
+        report_pdf.html_to_pdf("<p>x</p>")
+    except report_pdf.PdfUnavailable:
+        return
+    assert report.render(row).startswith(b"%PDF")
+
+
+def test_locked_in_preview_the_week_before_it_starts(client, headers, monkeypatch):
+    freeze(monkeypatch, local(2026, 12, 6, 20, 0))
+    _locked_in(client, headers, WEEK + timedelta(days=7))
+    t = report.build_data(WEEK, local(2026, 12, 7, 8, 0))["training"]
+    assert t["starts"] == "2026-12-07" and t["next_week"]["km_planned"] == 9
+    view = report.training_view(t)
+    assert view["upcoming"] and view["title"] == "Project Locked In starts Mon 7 Dec"
+    assert view["next_line"] == "Week 1: 9 km, long run 5 km on Sun."
+    assert report.prompt_payload({**report.build_data(WEEK, local(2026, 12, 7, 8, 0))})["training"]["first_week"]["km_planned"] == 9
+    # Two weeks ahead of the plan there is no block.
+    assert report.build_data(WEEK - timedelta(days=7), local(2026, 12, 7, 8, 0))["training"] is None

@@ -67,6 +67,14 @@ nonisolated struct TrainingRun: Decodable, Identifiable, Hashable, Sendable {
     var externalId: String?
     var sessionId: String?
     var sessionTitle: String?
+    /// Only on a run just logged, imported or attached: the day its session moved from (to the
+    /// run's day), and Wouter's rule warnings for that day.
+    var movedFrom: Day?
+    var warnings: [TrainingWarning]?
+
+    /// Imported from Apple Health (Strava or a watch writes there).
+    var isFromHealth: Bool { source == "apple_health" }
+    var ruleWarnings: [TrainingWarning] { warnings ?? [] }
 }
 
 /// One planned thing on a day: a run, a lift or physio, with its status and logged runs.

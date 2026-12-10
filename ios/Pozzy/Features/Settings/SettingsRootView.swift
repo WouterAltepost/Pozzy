@@ -15,12 +15,15 @@ struct SettingsRootView: View {
 private struct SettingsScreen: View {
     let store: SettingsStore
     @Environment(AreasStore.self) private var areas
+    @State private var toast: ToastMessage?
 
     var body: some View {
         content
             .task {
                 if store.values == nil { await store.load() }
             }
+            .toast($toast)
+            .trainingHealthToasts($toast)
     }
 
     @ViewBuilder
@@ -86,6 +89,8 @@ private struct SettingsScreen: View {
                     SettingsRowLabel(title: "Mail accounts", symbol: "envelope.fill", color: .cyan, value: mailSummary, warning: store.mailAccounts?.contains { $0.enabled && $0.lastError != nil } == true)
                 }
             }
+
+            TrainingHealthSettingsSection { message in toast = message }
 
             Section {
                 NavigationLink {

@@ -233,6 +233,78 @@ def test_extra_run_and_idempotent_import(client, headers, plan, frozen):
     assert res.get_json()["data"]["session_title"] == "Long run"
 
 
+def _import(client, headers, *runs):
+    res = client.post("/api/training/runs/import", json={"runs": list(runs)}, headers=headers)
+    assert res.status_code == 200, res.get_json()
+    return res.get_json()["data"]
+
+
+def _hk(ext, started, distance_m, duration_s, **kw):
+    return {"external_id": ext, "started_at": started, "distance_m": distance_m, "duration_s": duration_s, **kw}
+
+
+def test_import_links_merges_and_dedupes(client, headers, plan, frozen):
+    frozen["today"] = date(2026, 12, 18)  # Friday of week 1; Wednesday's easy run was missed
+    first = _import(client, headers, _hk("hk-a", "2026-12-17T07:00:00Z", 4100, 1500, avg_hr=150))
+    a = first["results"][0]["run"]
+    # A missed run earlier in the week takes the run and moves to its day, with the rule warnings.
+    assert first["created"] == 1
+    assert a["session_title"] == "Easy run" and a["moved_from"] == "2026-12-16" and a["date"] == "2026-12-17"
+    assert {w["code"] for w in a["warnings"]} == {"lift_same_day"}
+    assert _session(_week(client, headers), date(2026, 12, 17), "Easy run")["status"] == "done"
+    manual = client.post("/api/training/runs", json={"date": "2026-12-18", "distance_m": 3000, "duration_s": 1100, "effort": 5, "knee_pain": 2}, headers=headers)
+    assert manual.status_code == 201 and manual.get_json()["data"]["session_id"] is None
+    out = _import(
+        client, headers,
+        _hk("hk-b", "2026-12-17T07:05:00Z", 4050, 1400),             # the same run from a second app
+        _hk("hk-c", "2026-12-18T06:30:00Z", 3150, 1120),             # the run he typed in by hand
+        _hk("hk-d", "2026-12-19T08:00:00Z", 5000, 1800),             # tomorrow
+        _hk("hk-e", "2026-12-18T12:00:00Z", 300, 120),               # a walk to the shop
+        {"external_id": "hk-f", "started_at": "2026-12-16T07:00:00Z", "distance_m": 4000},
+    )
+    by = {r["external_id"]: r for r in out["results"]}
+    assert (out["created"], out["merged"], out["duplicate"], out["skipped"], out["invalid"]) == (0, 1, 1, 2, 1)
+    assert by["hk-b"]["status"] == "duplicate" and by["hk-b"]["run"]["id"] == a["id"] and by["hk-b"]["run"]["session_title"] == "Easy run"
+    merged = by["hk-c"]["run"]
+    assert merged["id"] == manual.get_json()["data"]["id"]
+    assert (merged["distance_m"], merged["effort"], merged["knee_pain"], merged["source"]) == (3150, 5, 2, "apple_health")
+    assert by["hk-d"]["reason"] == "future" and by["hk-e"]["reason"] == "too_short"
+    assert by["hk-f"]["status"] == "invalid"
+    again = _import(client, headers, _hk("hk-a", "2026-12-17T07:00:00Z", 4100, 1500))
+    assert again["exists"] == 1 and again["results"][0]["run"]["session_title"] == "Easy run"
+    assert again["results"][0]["run"]["moved_from"] is None and again["results"][0]["run"]["warnings"] == []
+    # Imported runs without effort or knee pain wait on Today; rating one clears it.
+    to_rate = client.get("/api/training/runs?to_rate=1", headers=headers).get_json()["data"]
+    assert [r["id"] for r in to_rate] == [a["id"]]
+    assert client.patch(f"/api/training/runs/{a['id']}", json={"knee_pain": 1}, headers=headers).status_code == 200
+    assert client.get("/api/training/runs?to_rate=1", headers=headers).get_json()["data"] == []
+
+
+def test_attach_extra_run_to_a_later_session(client, headers, plan, frozen):
+    frozen["today"] = date(2026, 12, 15)
+    out = _import(client, headers, _hk("hk-1", "2026-12-15T17:00:00Z", 4000, 1440))
+    run = out["results"][0]["run"]
+    assert run["session_id"] is None and run["moved_from"] is None  # Wednesday is still ahead
+    wed = _session(_week(client, headers), date(2026, 12, 16), "Easy run")
+    res = client.post(f"/api/training/sessions/{wed['id']}/attach", json={"run_id": run["id"]}, headers=headers)
+    assert res.status_code == 200, res.get_json()
+    data = res.get_json()["data"]
+    assert data["session"]["date"] == "2026-12-15" and data["session"]["status"] == "done"
+    assert data["run"]["moved_from"] == "2026-12-16" and {w["code"] for w in data["run"]["warnings"]} == {"lift_same_day"}
+    days = _row(client, headers, "Run")["days"]
+    assert days[1]["met"] is True and days[2]["due"] is False
+    long = _session(_week(client, headers), date(2026, 12, 20), "Long run")
+    res = client.post(f"/api/training/sessions/{long['id']}/attach", json={"run_id": run["id"]}, headers=headers)
+    assert res.status_code == 409 and res.get_json()["error"]["code"] == "run_linked"
+
+
+def test_run_before_the_plan_ticks_the_run_habit(client, headers, plan, frozen):
+    frozen["today"] = date(2026, 12, 9)
+    out = _import(client, headers, _hk("hk-0", "2026-12-09T17:30:00Z", 3500, 1300))
+    assert out["created"] == 1
+    assert _row(client, headers, "Run", START - timedelta(weeks=1))["days"][2]["met"] is True
+
+
 def test_paces():
     p = training.paces(5000, 25 * 60)
     assert p["half_s"] == round(1500 * (21097.5 / 5000) ** 1.06)

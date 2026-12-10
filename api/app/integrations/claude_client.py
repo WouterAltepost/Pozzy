@@ -585,6 +585,7 @@ class WeeklyReportAnswer(BaseModel):
     what_got_in_the_way: str = ""
     patterns: str = ""
     body_and_mind: str = ""
+    training: str = ""
     tasks_and_goals: str = ""
     next_week: str = ""
 
@@ -605,6 +606,7 @@ REPORT_TEXT_LIMITS = {
     "what_got_in_the_way": 1500,
     "patterns": 1500,
     "body_and_mind": 1000,
+    "training": 1200,
     "tasks_and_goals": 600,
     "next_week": 1000,
 }

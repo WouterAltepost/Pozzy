@@ -3,14 +3,17 @@ import SwiftUI
 /// Home: today's habits. The weekly check-in card while one is open, a ring for the day with the
 /// week's one thing from last week's check-in, the week to step back and fill in, the habits due
 /// on the chosen day, the week targets, and the habits that are not due (collapsed). One tap
-/// checks a habit off with Undo in the toast; the body of a row opens the check-in sheet.
+/// checks a habit off with Undo in the toast; the body of a row opens the check-in sheet. Runs
+/// imported from Apple Health ask for effort and knee pain in a Rate your run card.
 struct TodayView: View {
     @Environment(HabitsStore.self) private var store
     @Environment(ReviewTodayStore.self) private var reviewToday
+    @Environment(TrainingHealthStore.self) private var health
     @Environment(\.scenePhase) private var scenePhase
     @State private var weeklyCheckin: ReviewWeekTarget?
 
     @State private var sheetHabit: Habit?
+    @State private var rating: TrainingRun?
     @State private var creating = false
     @State private var capturing = false
     @State private var toast: ToastMessage?
@@ -36,14 +39,30 @@ struct TodayView: View {
                     }
                 }
                 .toast($toast)
+                .trainingHealthToasts($toast)
         }
         .task {
             if !store.hasLoaded { await store.load() }
             await reviewToday.load()
         }
+        // Its own task, so a slow or failing call never holds up the habits.
+        .task { await health.loadToRate() }
+        // An import ticked the Run habit, or a rating changed the runs to rate.
+        .onChange(of: health.changes) { Task { await store.load() } }
+        .sheet(item: $rating) { run in
+            TrainingRateSheet(run: run) { updated in
+                toast = ToastMessage(text: "Run rated" + (TrainingFormat.runFeel(updated).map { ": \($0)" } ?? ""))
+            }
+        }
         .onAppear {
-            // Changes made on the Habits tab land here when Today comes back.
-            if store.hasLoaded { Task { await store.load() } }
+            // Changes made on the Habits tab land here when Today comes back, and a run deleted
+            // on Locked In leaves the Rate your run card.
+            if store.hasLoaded {
+                Task {
+                    await store.load()
+                    await health.loadToRate()
+                }
+            }
         }
         .sheet(item: $weeklyCheckin, onDismiss: {
             Task {
@@ -73,6 +92,7 @@ struct TodayView: View {
                 Task {
                     await store.refreshOnForeground()
                     await reviewToday.load()
+                    await health.loadToRate()
                 }
             }
         }
@@ -92,7 +112,7 @@ struct TodayView: View {
                 },
                 onRunLogged: { run in
                     successTrigger += 1
-                    toast = ToastMessage(text: "Run logged: \(TrainingFormat.km(run.distanceM)) in \(TrainingFormat.duration(run.durationS))")
+                    toast = .long(TrainingFormat.loggedMessage(run), isError: !run.ruleWarnings.isEmpty)
                     Task { await store.load() }
                 }
             )
@@ -140,6 +160,22 @@ struct TodayView: View {
                         Task { await store.select(picked) }
                     }
                     .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4))
+                }
+            }
+
+            if isToday && !health.toRate.isEmpty {
+                Section {
+                    ForEach(health.toRate) { run in
+                        Button { rating = run } label: {
+                            TrainingRateRow(run: run)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("rate-run-\(run.id)")
+                    }
+                } header: {
+                    Text(health.toRate.count == 1 ? "Rate your run" : "Rate your runs")
+                } footer: {
+                    Text("Effort and knee pain, which Apple Health does not have. Knee pain keeps the knee hints right.")
                 }
             }
 
@@ -194,8 +230,10 @@ struct TodayView: View {
         }
         .listStyle(.insetGrouped)
         .refreshable {
+            await health.importRuns()
             await store.load()
             await reviewToday.load()
+            await health.loadToRate()
         }
     }
 

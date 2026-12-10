@@ -1,5 +1,18 @@
 # Pozzy progress
 
+## L1 step 4: Apple Health import and the report block, 2026-12-09 (built and tested, not committed or deployed)
+
+Design in plan 0d "Step 4". The server decides everything about an imported run; the iPhone only reads Health and sends.
+- API: `POST /api/training/runs/import` (created, merged, exists, duplicate, skipped, invalid per item), `POST /sessions/<id>/attach`, `GET /runs?to_rate=1`. A run without a session counts for that day's run session, else the run session missed earlier that week (it moves to the run's day); runs before or after the block tick Run. Logged and imported runs return `moved_from` and the rule warnings.
+- Report: a Locked In block on page 2 (sessions, km, long run, knee max in red from 4, runs table, moved, skipped, missed, prediction or next test, next week), a preview block the week before a plan starts (so the week 50 report on Mon 14 Dec gets one), a `training` paragraph from Claude (prompt and AI_CONTRACTS updated), one line in the email. Checked as a rendered PDF.
+- iPhone (agent, checked by the lead: diff, HealthKit code, own unit test and UI test runs, screenshots): HealthKit read only (entitlement, usage strings), anchored query for running workouts from all sources, anchor saved after the server took the batch; import on foreground (once a minute), pull to refresh on Today and Locked In, Settings Apple Health section with Import now, a connect card on Locked In; toasts for imports, attach and manual logs with the move and warnings (closes the open issue); Rate your runs card on Today with a rate sheet; Count for this session on the session sheet for extra runs; a heart on imported runs. 147 unit tests, `TrainingHealthUITests` (2) pass against the local stack with a fake Health source; zero compiler warnings.
+- Web: logging a run that moves its session shows the move and warnings. `npm run build` clean.
+- Tests: 295 API tests pass.
+
+Not verified: real HealthKit data from Strava on a device (the Simulator cannot hold workouts; the real permission sheet and query were checked there), the App ID's HealthKit capability (automatic signing should add it at the TestFlight upload). Web has no attach and no rate card yet.
+
+Next: commit, push (deploys api and web), TestFlight, then Wouter connects Apple Health from Locked In and checks his first Strava run comes in. L1 is done after his first full week (14 to 20 Dec).
+
 ## L1 Project Locked In, steps 1 to 3, 2026-12-09 (migration applied, plan created, deployed b554193; TestFlight build 202612091940)
 
 Wouter wants a locked-in weekly plan for gym, running and knee physio up to his half marathon on Sun 14 Mar 2027 (plan section 0d, milestone L1 in 9b). He chose to build now, alongside R1's wait for its first real cycle, instead of after it.

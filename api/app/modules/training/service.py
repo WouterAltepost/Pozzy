@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from ...extensions import db
 from ...models import CalendarEvent, Run, Tracker, TrainingPlan, TrainingSession
+from ...models.training import SESSION_KINDS
 from ...utils.dates import app_tz, as_utc, iso, today_local, week_start_of
 from ...utils.validation import ValidationError, to_uuid
 from ..trackers import service as trackers
@@ -25,6 +26,9 @@ KNEE_WINDOW_DAYS = 8   # how far back a painful run still counts
 RIEGEL = 1.06
 HALF_M = 21097.5
 EASY_OFFSET = (60, 90)  # easy pace range: race pace plus this many seconds per km
+MIN_IMPORT_M = 500      # shorter Apple Health workouts are not runs worth importing
+MERGE_TOLERANCE = 0.15  # a manual run that day within this share of the distance is the same run
+RATE_DAYS = 3           # how long an imported run asks for effort and knee pain
 
 
 class Conflict(Exception):
@@ -598,46 +602,182 @@ def list_runs(limit: int = 50) -> list[dict]:
 
 
 def _run_habit(day: date, session: TrainingSession | None) -> Tracker | None:
+    """The habit a run ticks: its session's, else the run habit of the plan on that day, else of
+    the plan nearest to it (a run the week before the block still counts for Run)."""
     if session is not None and session.tracker_id:
         return db.session.get(Tracker, session.tracker_id)
-    plan = plan_on(day)
+    plan = plan_on(day) or current_plan(day)
     habit = (plan.habits or {}).get("run") if plan else None
     if not habit:
         return None
     return db.session.get(Tracker, to_uuid(habit))
 
 
+def _tick_run(day: date, session: TrainingSession | None) -> None:
+    habit = _run_habit(day, session)
+    if habit is not None:
+        trackers.upsert_entry(habit, day, 1 if habit.type == "daily_bool" else (habit.target_value or 1), None, "done")
+
+
+def _session_for_run(day: date) -> TrainingSession | None:
+    """The run session a run on `day` counts for when it is logged without one: that day's run
+    session (one without a run first), else the latest run session missed earlier that same
+    week, which then moves to the run's day. A run ahead of its session counts as an extra run;
+    attach_run links it on purpose."""
+    same = [s for s in _sessions_between(day, day) if s.kind == "run"]
+    if same:
+        ctx = _Ctx(same, today_local())
+        free = [s for s in same if not ctx.runs.get(s.id)]
+        return (free or same)[0]
+    plan = plan_on(day)
+    if plan is None:
+        return None
+    earlier = [s for s in _sessions_between(week_start_of(day), day - timedelta(days=1)) if s.kind == "run" and s.plan_id == plan.id]
+    if not earlier:
+        return None
+    ctx = _Ctx(earlier, today_local())
+    missed = [s for s in earlier if ctx.status(s) == "missed"]
+    return missed[-1] if missed else None
+
+
+def _move_for_run(session: TrainingSession, day: date) -> date | None:
+    """Put `session` on the run's day. Returns the day it came from, None when it stays."""
+    if session.date == day:
+        return None
+    plan = _plan_of(session)
+    if not plan.start_date <= day <= plan.race_date:
+        raise ValidationError("The run's date falls outside the plan of that session")
+    ctx = _Ctx([session], today_local())
+    _clear_skip(session, ctx, [o for o in _sessions_between(session.date, session.date) if o.id != session.id])
+    moved_from = session.date
+    session.date = day
+    return moved_from
+
+
+def _run_result(run: Run, session: TrainingSession | None, moved_from: date | None) -> dict:
+    """A run as logged: the run, the day its session came from and the rule warnings there now."""
+    out = run_dict(run, session)
+    out["moved_from"] = moved_from.isoformat() if moved_from else None
+    out["warnings"] = []
+    if session is not None and moved_from is not None:
+        by_date = _neighbourhood(session.date, session.date)
+        out["warnings"] = warnings_for(session, session.date, by_date, _plan_of(session), {session.id})
+    return out
+
+
 def create_run(fields: dict, session: TrainingSession | None) -> tuple[dict, bool]:
     """Log a run. From a session: links it, moves the session to the run's date when they
-    differ, ticks the habit. Without one: links the day's run session if there is one, else
-    it is an extra run that still ticks the plan's run habit. An external_id seen before
-    returns that run (idempotent import). Returns (payload, created)."""
+    differ, ticks the habit. Without one: links the run session it counts for (see
+    _session_for_run), else it is an extra run that still ticks the plan's run habit. An
+    external_id seen before returns that run (idempotent import). The payload adds
+    `moved_from` and the rule `warnings` of a moved session. Returns (payload, created)."""
     ext = fields.get("external_id")
     if ext:
         existing = db.session.scalar(select(Run).where(Run.external_id == ext))
         if existing is not None:
-            return run_dict(existing), False
+            return _run_result(existing, None, None), False
     day = fields["date"]
-    if session is not None:
-        if session.kind != "run":
-            raise ValidationError("'session_id' must be a run session")
-        if session.date != day:
-            plan = _plan_of(session)
-            if not plan.start_date <= day <= plan.race_date:
-                raise ValidationError("The run's date falls outside the plan of that session")
-            ctx = _Ctx([session], today_local())
-            _clear_skip(session, ctx, [o for o in _sessions_between(session.date, session.date) if o.id != session.id])
-            session.date = day
-    else:
-        session = next((s for s in _sessions_between(day, day) if s.kind == "run"), None)
+    if session is not None and session.kind != "run":
+        raise ValidationError("'session_id' must be a run session")
+    if session is None:
+        session = _session_for_run(day)
+    moved_from = _move_for_run(session, day) if session is not None else None
     run = Run(**fields, session_id=session.id if session is not None else None)
     db.session.add(run)
     db.session.commit()
     plan_days.invalidate()
-    habit = _run_habit(day, session)
-    if habit is not None:
-        trackers.upsert_entry(habit, day, 1 if habit.type == "daily_bool" else (habit.target_value or 1), None, "done")
-    return run_dict(run, session), True
+    _tick_run(day, session)
+    return _run_result(run, session, moved_from), True
+
+
+def attach_run(s: TrainingSession, run: Run) -> dict:
+    """Count an extra run for a session: links them and moves the session to the run's day."""
+    if s.kind != "run":
+        raise ValidationError("Only a run session can take a run")
+    if run.session_id == s.id:
+        return {"session": session_payload(s), "run": _run_result(run, s, None)}
+    if run.session_id is not None:
+        other = db.session.get(TrainingSession, run.session_id)
+        raise Conflict("run_linked", f"This run already counts for {other.title if other else 'another session'}.")
+    _check_movable(s, _Ctx([s], today_local()))
+    moved_from = _move_for_run(s, run.date)
+    run.session_id = s.id
+    db.session.commit()
+    plan_days.invalidate()
+    _tick_run(run.date, s)
+    return {"session": session_payload(s), "run": _run_result(run, s, moved_from)}
+
+
+def runs_to_rate(today: date | None = None) -> list[dict]:
+    """Imported runs of the last RATE_DAYS days without effort or knee pain: the Today card."""
+    today = today or today_local()
+    stmt = (
+        select(Run)
+        .where(Run.date >= today - timedelta(days=RATE_DAYS - 1), Run.source != "manual", Run.effort.is_(None), Run.knee_pain.is_(None))
+        .order_by(Run.date.desc(), Run.started_at.desc())
+    )
+    rows = db.session.scalars(stmt).all()
+    sessions = {s.id: s for s in db.session.scalars(select(TrainingSession).where(TrainingSession.id.in_([r.session_id for r in rows if r.session_id]))).all()} if rows else {}
+    return [run_dict(r, sessions.get(r.session_id)) for r in rows]
+
+
+def _overlaps(a_start: datetime, a_s: int, b_start: datetime, b_s: int) -> bool:
+    return a_start < b_start + timedelta(seconds=b_s) and b_start < a_start + timedelta(seconds=a_s)
+
+
+def _session_of(run: Run) -> TrainingSession | None:
+    return db.session.get(TrainingSession, run.session_id) if run.session_id else None
+
+
+def _import_one(item: dict, today: date) -> dict:
+    ext = item["external_id"]
+    existing = db.session.scalar(select(Run).where(Run.external_id == ext))
+    if existing is not None:
+        return {"external_id": ext, "status": "exists", "run": _run_result(existing, _session_of(existing), None)}
+    started = as_utc(item["started_at"])
+    day = started.astimezone(app_tz()).date()
+    if day > today:
+        return {"external_id": ext, "status": "skipped", "reason": "future", "run": None}
+    if item["distance_m"] < MIN_IMPORT_M:
+        return {"external_id": ext, "status": "skipped", "reason": "too_short", "run": None}
+    near = _runs_between(day - timedelta(days=1), day + timedelta(days=1))
+    manual = [
+        r for r in near
+        if r.date == day and r.external_id is None and r.source == "manual"
+        and abs(r.distance_m - item["distance_m"]) <= MERGE_TOLERANCE * max(r.distance_m, item["distance_m"])
+    ]
+    if manual:
+        r = min(manual, key=lambda r: abs(r.distance_m - item["distance_m"]))
+        r.started_at = started
+        r.distance_m = item["distance_m"]
+        r.duration_s = item["duration_s"]
+        if item.get("avg_hr"):
+            r.avg_hr = item["avg_hr"]
+        r.source = "apple_health"
+        r.external_id = ext
+        db.session.commit()
+        return {"external_id": ext, "status": "merged", "run": _run_result(r, _session_of(r), None)}
+    for r in near:
+        if r.started_at is not None and _overlaps(started, item["duration_s"], as_utc(r.started_at), r.duration_s):
+            return {"external_id": ext, "status": "duplicate", "run": _run_result(r, _session_of(r), None)}
+    fields = {
+        "date": day, "started_at": started, "distance_m": item["distance_m"], "duration_s": item["duration_s"],
+        "avg_hr": item.get("avg_hr"), "source": "apple_health", "external_id": ext,
+    }
+    payload, _ = create_run(fields, None)
+    return {"external_id": ext, "status": "created", "run": payload}
+
+
+def import_runs(items: list[dict]) -> dict:
+    """Runs from Apple Health, oldest first. The same workout again is `exists`; one that
+    overlaps a run already there in time (Strava and a watch writing the same run) is
+    `duplicate`; a manual run that day within 15% of the distance takes the Health numbers
+    and keeps its effort, knee pain and note (`merged`); a future or very short one is
+    `skipped`; the rest is logged like a run without a session (`created`)."""
+    today = today_local()
+    results = [_import_one(item, today) for item in sorted(items, key=lambda i: as_utc(i["started_at"]))]
+    counts = {k: sum(1 for r in results if r["status"] == k) for k in ("created", "merged", "exists", "duplicate", "skipped")}
+    return {"results": results, **counts}
 
 
 def update_run(run: Run, fields: dict) -> dict:
@@ -759,4 +899,121 @@ def overview() -> dict:
         "today_sessions": [session_dict(s, ctx) for s in todays],
         "runs": recent,
         "knee": knee,
+    }
+
+
+# ---------------------------------------------------------------- the weekly report
+
+def _long_of(sessions: list[TrainingSession]) -> TrainingSession | None:
+    return next((s for s in sorted(sessions, key=lambda s: (s.planned_date, s.position)) if s.category in LONG_RUNS), None)
+
+
+def _next_week(plan: TrainingPlan, start: date) -> dict | None:
+    if start > plan.race_date:
+        return None
+    sessions = [s for s in _sessions_between(start, start + timedelta(days=6)) if s.plan_id == plan.id]
+    if not sessions:
+        return None
+    long = _long_of(sessions)
+    test = next((s for s in sessions if s.category in ("test", "race")), None)
+    return {
+        "week": (start - plan.start_date).days // 7 + 1,
+        "week_start": start.isoformat(),
+        "km_planned": round(sum((s.target_distance_m or 0) for s in sessions if s.kind == "run") / 1000, 2),
+        "sessions": {kind: sum(1 for s in sessions if s.kind == kind) for kind in SESSION_KINDS},
+        "long": {"title": long.title, "distance_m": long.target_distance_m, "weekday": WEEKDAYS[long.date.weekday()]} if long else None,
+        "test": {"title": test.title, "date": test.date.isoformat(), "weekday": WEEKDAYS[test.date.weekday()]} if test else None,
+    }
+
+
+def report_week(week_start: date, today: date | None = None) -> dict | None:
+    """Locked In's part of the weekly report (plan 0d step 4). Every number is Python's; the
+    report shows them and Claude only writes around them. None when no plan touches the week
+    and none starts right after it."""
+    today = today or today_local()
+    end = week_start + timedelta(days=6)
+    following = end + timedelta(days=1)
+    plan = plan_on(week_start) or plan_on(end)
+    if plan is None:
+        upcoming = plan_on(following)
+        if upcoming is None or upcoming.start_date != following:
+            return None
+        return {
+            "plan_name": upcoming.name,
+            "starts": following.isoformat(),
+            "race_name": upcoming.race_name,
+            "race_date": upcoming.race_date.isoformat(),
+            "goal_time_s": upcoming.goal_time_s,
+            "weeks_total": (upcoming.race_date - upcoming.start_date).days // 7 + 1,
+            "next_week": _next_week(upcoming, following),
+        }
+    sessions = [s for s in _sessions_between(week_start, end) if s.plan_id == plan.id]
+    ctx = _Ctx(sessions, today)
+    status = {s.id: ctx.status(s) for s in sessions}
+    runs = _runs_between(week_start, end)
+    by_id = {s.id: s for s in sessions}
+    kinds = {}
+    for kind in SESSION_KINDS:
+        of_kind = [s for s in sessions if s.kind == kind]
+        if of_kind:
+            kinds[kind] = {
+                "done": sum(1 for s in of_kind if status[s.id] == "done"),
+                "total": len(of_kind),
+                "skipped": sum(1 for s in of_kind if status[s.id] == "skipped"),
+                "missed": sum(1 for s in of_kind if status[s.id] == "missed"),
+            }
+    long = _long_of(sessions)
+    long_runs = ctx.runs.get(long.id, []) if long else []
+    knee = [r.knee_pain for r in runs if r.knee_pain is not None]
+    pred = prediction(plan)
+    if pred is not None:
+        src = pred["from_run"]
+        pred = {
+            "half_s": pred["half_s"], "vs_goal_s": pred.get("vs_goal_s"), "race_pace_s": pred["race_pace_s"],
+            "from_title": src["session_title"], "from_date": src["date"],
+        }
+    next_test = None
+    if pred is None:
+        test = next((s for s in _sessions_between(week_start, plan.race_date) if s.plan_id == plan.id and s.category == "test"), None)
+        next_test = {"title": test.title, "date": test.date.isoformat()} if test else None
+    return {
+        "plan_name": plan.name,
+        "week": (week_start - plan.start_date).days // 7 + 1,
+        "weeks_total": (plan.race_date - plan.start_date).days // 7 + 1,
+        "race_name": plan.race_name,
+        "race_date": plan.race_date.isoformat(),
+        "days_to_race": (plan.race_date - end).days,
+        "goal_time_s": plan.goal_time_s,
+        "kinds": kinds,
+        "km_planned": round(sum((s.target_distance_m or 0) for s in sessions if s.kind == "run") / 1000, 2),
+        "km_done": round(sum(r.distance_m for r in runs) / 1000, 2),
+        "long": {
+            "title": long.title, "weekday": WEEKDAYS[long.date.weekday()], "planned_m": long.target_distance_m,
+            "done_m": sum(r.distance_m for r in long_runs) or None, "status": status[long.id],
+        } if long else None,
+        "runs": [
+            {
+                "date": r.date.isoformat(), "weekday": WEEKDAYS[r.date.weekday()],
+                "session": by_id[r.session_id].title if r.session_id in by_id else None,
+                "category": by_id[r.session_id].category if r.session_id in by_id else None,
+                "distance_m": r.distance_m, "duration_s": r.duration_s,
+                "pace_s_per_km": round(r.duration_s / (r.distance_m / 1000)) if r.distance_m else None,
+                "effort": r.effort, "knee_pain": r.knee_pain, "source": r.source,
+            }
+            for r in runs
+        ],
+        "knee_max": max(knee) if knee else None,
+        "knee_limit": KNEE_LIMIT,
+        "moved": [
+            {"title": s.title, "from": _fmt_day(s.planned_date), "to": _fmt_day(s.date)}
+            for s in sessions if s.date != s.planned_date
+        ],
+        "skipped": [
+            {"title": s.title, "weekday": WEEKDAYS[s.date.weekday()], "note": (ctx.entry(s).note if ctx.entry(s) is not None else None)}
+            for s in sessions if status[s.id] == "skipped"
+        ],
+        "missed": [{"title": s.title, "weekday": WEEKDAYS[s.date.weekday()]} for s in sessions if status[s.id] == "missed"],
+        "prediction": pred,
+        "next_test": next_test,
+        "next_week": _next_week(plan, following),
     }

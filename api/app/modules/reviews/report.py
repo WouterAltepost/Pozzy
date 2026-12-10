@@ -20,6 +20,7 @@ from ...services import report_pdf, week_patterns
 from ...settings_defaults import get_setting
 from ...utils import dates
 from ..trackers import service as trackers
+from ..training import service as training
 
 log = logging.getLogger(__name__)
 
@@ -29,7 +30,7 @@ WEEKDAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 TREND_WEEKS = 12      # sparklines and the overall trend
 CONTEXT_WEEKS = 8     # earlier check-ins Claude reads for patterns
 SEND_TIME = time(8, 0)  # Monday, local
-TEXT_FIELDS = ("summary", "what_worked", "what_got_in_the_way", "patterns", "body_and_mind", "tasks_and_goals", "next_week")
+TEXT_FIELDS = ("summary", "what_worked", "what_got_in_the_way", "patterns", "body_and_mind", "training", "tasks_and_goals", "next_week")
 KEPT_LABELS = {"yes": "kept", "partly": "partly kept", "no": "not kept"}
 GRID_FLAGS = ("missed_days", "miss_run")  # what the Monday to Sunday dots already say
 
@@ -72,6 +73,36 @@ def _fmt(value) -> str:
 
 def _mean(values: list[float]) -> float | None:
     return round(sum(values) / len(values), 3) if values else None
+
+
+def _clock(seconds: int | float | None) -> str:
+    """1:52:30, or 31:05 under an hour."""
+    if seconds is None:
+        return ""
+    s = int(round(seconds))
+    h, rest = divmod(s, 3600)
+    m, sec = divmod(rest, 60)
+    return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
+
+
+def _km_label(m: int | float | None) -> str:
+    """Metres as km with one decimal, a whole number without it: 4.1, 5, 21.1."""
+    v = round((m or 0) / 1000, 1)
+    return f"{v:.0f}" if v.is_integer() else f"{v:.1f}"
+
+
+def _day_label(iso_day: str) -> str:
+    d = date.fromisoformat(iso_day)
+    return f"{WEEKDAY_NAMES[d.weekday()]} {d.day} {MONTHS[d.month - 1]}"
+
+
+def _training_data(week_start: date, today: date) -> dict | None:
+    """Locked In's numbers for the week; a failure there never stops the report."""
+    try:
+        return training.report_week(week_start, today)
+    except Exception:
+        log.exception("report: training.report_week raised")
+        return None
 
 
 def _schedule_label(t: Tracker) -> str:
@@ -200,6 +231,7 @@ def build_data(week_start: date, now: datetime | None = None) -> dict:
         },
         "habits": habits,
         "work": _tasks_and_goals(week_start),
+        "training": _training_data(week_start, today),
         "earlier_weeks": earlier_weeks,
     }
 
@@ -289,7 +321,74 @@ def prompt_payload(data: dict) -> dict:
         "checkin": {k: v for k, v in checkin.items() if v not in (None, "", [])},
         "habits": habits,
         "tasks_and_goals": data.get("work"),
+        "training": training_prompt(data.get("training")),
         "earlier_weeks": data.get("earlier_weeks", []),
+    }
+
+
+KIND_NAMES = {"run": "runs", "gym": "gym sessions", "physio": "physio sessions"}
+
+
+def _vs_goal(diff: int | None) -> str | None:
+    if diff is None:
+        return None
+    if abs(diff) < 5:
+        return "on the goal"
+    return f"{_clock(abs(diff))} {'slower' if diff > 0 else 'faster'} than the goal"
+
+
+def training_prompt(t: dict | None) -> dict | None:
+    """Locked In for Claude: the same numbers as the PDF block, as readable strings."""
+    if not t:
+        return None
+    nxt = t.get("next_week")
+    next_week = None
+    if nxt:
+        next_week = {
+            "week": nxt["week"],
+            "km_planned": nxt["km_planned"],
+            "long_run": f"{nxt['long']['title']}, {_km_label(nxt['long']['distance_m'])} km on {nxt['long']['weekday']}" if nxt.get("long") else None,
+            "test_or_race": f"{nxt['test']['title']} on {nxt['test']['weekday']}" if nxt.get("test") else None,
+        }
+    if t.get("starts"):
+        return {
+            "plan": t["plan_name"],
+            "starts": _day_label(t["starts"]),
+            "race": f"{t.get('race_name') or 'Race'} on {_day_label(t['race_date'])}",
+            "goal": _clock(t.get("goal_time_s")) or None,
+            "first_week": next_week,
+        }
+    pred = t.get("prediction")
+    return {
+        "plan": t["plan_name"],
+        "plan_week": f"{t['week']} of {t['weeks_total']}",
+        "days_to_race_from_sunday": t["days_to_race"],
+        "goal": _clock(t.get("goal_time_s")) or None,
+        "sessions": {KIND_NAMES.get(k, k): f"{v['done']} of {v['total']} done" + (f", {v['skipped']} skipped" if v["skipped"] else "") + (f", {v['missed']} missed" if v["missed"] else "") for k, v in t["kinds"].items()},
+        "km": {"planned": t["km_planned"], "run": t["km_done"]},
+        "long_run": {
+            "title": t["long"]["title"], "day": t["long"]["weekday"], "planned_km": _km_label(t["long"]["planned_m"]),
+            "run_km": _km_label(t["long"]["done_m"]) if t["long"]["done_m"] else None, "status": t["long"]["status"],
+        } if t.get("long") else None,
+        "runs": [
+            {
+                "day": r["weekday"], "counted_for": r["session"] or "extra run", "km": _km_label(r["distance_m"]),
+                "time": _clock(r["duration_s"]), "pace_per_km": _clock(r["pace_s_per_km"]),
+                "effort_1_to_10": r["effort"], "knee_pain_0_to_10": r["knee_pain"],
+            }
+            for r in t["runs"]
+        ],
+        "highest_knee_pain": t.get("knee_max"),
+        "knee_rule": f"knee pain at most 3 of 10 during a run and no worse the next morning, else walk and hold the distance the next week; Pozzy flags {t['knee_limit']} or more",
+        "moved": [f"{m['title']} from {m['from']} to {m['to']}" for m in t.get("moved", [])],
+        "skipped": [f"{x['title']} on {x['weekday']}" + (f" (\"{x['note']}\")" if x.get("note") else "") for x in t.get("skipped", [])],
+        "missed": [f"{x['title']} on {x['weekday']}" for x in t.get("missed", [])],
+        "prediction": {
+            "half_marathon": _clock(pred["half_s"]), "against_goal": _vs_goal(pred.get("vs_goal_s")),
+            "from": f"{pred['from_title']} on {_day_label(pred['from_date'])}",
+        } if pred else None,
+        "next_test": f"{t['next_test']['title']} on {_day_label(t['next_test']['date'])}" if t.get("next_test") else None,
+        "next_week": next_week,
     }
 
 
@@ -352,6 +451,7 @@ def fallback_text(data: dict) -> dict:
         "what_got_in_the_way": "; ".join(in_way) + "." if in_way else "",
         "patterns": "",
         "body_and_mind": "",
+        "training": "",
         "tasks_and_goals": " ".join(work_parts),
         "next_week": "",
     }
@@ -422,11 +522,78 @@ def pdf_context(row: WeeklyReview) -> dict:
         },
         "habits": habits,
         "work": data.get("work"),
+        "training": training_view(data.get("training")),
         "headline": text.get("headline", ""),
         "text": {key: _paragraphs(text.get(key)) for key in TEXT_FIELDS},
         "written_by": "Written by Claude from your check-in and the numbers." if row.report_source == "claude" else "Written without AI: the numbers and your own words.",
         "weekday_letters": WEEKDAY_LETTERS,
         "subject": report_subject(row.week_start),
+    }
+
+
+def training_view(t: dict | None) -> dict | None:
+    """Locked In for the PDF block: labels ready to print."""
+    if not t:
+        return None
+    nxt = t.get("next_week")
+    next_line = None
+    if nxt:
+        parts = [f"{_km_label(nxt['km_planned'] * 1000)} km"]
+        if nxt.get("long"):
+            parts.append(f"{nxt['long']['title'].lower()} {_km_label(nxt['long']['distance_m'])} km on {nxt['long']['weekday']}")
+        if nxt.get("test"):
+            parts.append(f"{nxt['test']['title'].lower()} on {nxt['test']['weekday']}")
+        next_line = ", ".join(parts) + "."
+    if t.get("starts"):
+        goal = _clock(t.get("goal_time_s"))
+        return {
+            "upcoming": True,
+            "title": f"{t['plan_name']} starts {_day_label(t['starts'])}",
+            "race_line": f"{t.get('race_name') or 'Race'} on {_day_label(t['race_date'])}, {t['weeks_total']} weeks" + (f", goal {goal}" if goal else "") + ".",
+            "next_line": f"Week {nxt['week']}: {next_line}" if next_line else None,
+        }
+    kinds = t["kinds"]
+    tiles = [("Sessions", f"{sum(v['done'] for v in kinds.values())}/{sum(v['total'] for v in kinds.values())}",
+              " · ".join(f"{label} {kinds[k]['done']}/{kinds[k]['total']}" for k, label in (("run", "Runs"), ("gym", "Gym"), ("physio", "Physio")) if k in kinds))]
+    tiles.append(("Km run", f"{_km_label(t['km_done'] * 1000)}", f"of {_km_label(t['km_planned'] * 1000)} planned"))
+    if t.get("long"):
+        lr = t["long"]
+        done = f"{_km_label(lr['done_m'])}" if lr["done_m"] else ("skipped" if lr["status"] == "skipped" else "not run")
+        tiles.append((lr["title"], done, f"of {_km_label(lr['planned_m'])} km on {lr['weekday']}"))
+    knee = t.get("knee_max")
+    tiles.append(("Knee", f"{knee}/10" if knee is not None else "n/a", "highest this week" if knee is not None else "no knee pain logged"))
+    pred = t.get("prediction")
+    if pred:
+        vs = _vs_goal(pred.get("vs_goal_s"))
+        pred_line = f"Predicted half marathon {_clock(pred['half_s'])} from the {pred['from_title'].lower()} on {_day_label(pred['from_date'])}" + (f", {vs}" if vs else "") + "."
+    elif t.get("next_test"):
+        pred_line = f"The {t['next_test']['title'].lower()} on {_day_label(t['next_test']['date'])} sets the prediction and the paces."
+    else:
+        pred_line = None
+    notes = []
+    if t.get("moved"):
+        notes.append("Moved: " + "; ".join(f"{m['title']} {m['from']} to {m['to']}" for m in t["moved"]) + ".")
+    if t.get("skipped"):
+        notes.append("Skipped: " + "; ".join(f"{x['title']} on {x['weekday']}" + (f" (“{x['note']}”)" if x.get("note") else "") for x in t["skipped"]) + ".")
+    if t.get("missed"):
+        notes.append("Missed: " + "; ".join(f"{x['title']} on {x['weekday']}" for x in t["missed"]) + ".")
+    return {
+        "upcoming": False,
+        "title": f"{t['plan_name']} · week {t['week']} of {t['weeks_total']}",
+        "sub": f"{t.get('race_name') or 'Race day'} on {_day_label(t['race_date'])}, {t['days_to_race']} days after this week." if t["days_to_race"] > 0 else None,
+        "knee_high": knee is not None and knee >= t["knee_limit"],
+        "tiles": tiles,
+        "runs": [
+            {
+                "day": r["weekday"], "session": r["session"] or "Extra run", "km": _km_label(r["distance_m"]),
+                "time": _clock(r["duration_s"]), "pace": _clock(r["pace_s_per_km"]),
+                "effort": r["effort"], "knee": r["knee_pain"], "knee_high": r["knee_pain"] is not None and r["knee_pain"] >= t["knee_limit"],
+            }
+            for r in t["runs"]
+        ],
+        "pred_line": pred_line,
+        "notes": notes,
+        "next_line": f"Week {nxt['week']} next: {next_line}" if next_line else None,
     }
 
 
@@ -447,6 +614,13 @@ def email_body(row: WeeklyReview) -> str:
     stars = (data.get("checkin") or {}).get("rating")
     if stars:
         lines.append(f"Your rating: {stars} of 5")
+    t = data.get("training")
+    if t and t.get("starts"):
+        lines.append(f"{t['plan_name']} starts {_day_label(t['starts'])}.")
+    elif t:
+        done = sum(v["done"] for v in t["kinds"].values())
+        total = sum(v["total"] for v in t["kinds"].values())
+        lines.append(f"{t['plan_name']} week {t['week']} of {t['weeks_total']}: {_km_label(t['km_done'] * 1000)} of {_km_label(t['km_planned'] * 1000)} km run, {done} of {total} sessions done.")
     lines += ["", "The full report is attached as a PDF.", "", "Pozzy"]
     return "\n".join(lines).strip() + "\n"
 

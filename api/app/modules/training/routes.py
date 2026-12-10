@@ -212,6 +212,20 @@ def set_status(session_id):
     return ok(service.set_status(s, status, parse_str(body, "note")))
 
 
+@bp.post("/sessions/<session_id>/attach")
+@require_auth
+def attach(session_id):
+    """Count an extra run for this session; the session moves to the run's day."""
+    s, err = _load_session(session_id)
+    if err:
+        return err
+    body = require_object(request.get_json(silent=True))
+    run = service.get_run(body.get("run_id"))
+    if run is None:
+        return fail("validation_error", "'run_id' does not match a run", 400)
+    return ok(service.attach_run(s, run))
+
+
 @bp.post("/sessions/<session_id>/hold")
 @require_auth
 def hold(session_id):
@@ -244,8 +258,49 @@ def _run_fields(body: dict, partial: bool) -> dict:
 @bp.get("/runs")
 @require_auth
 def list_runs():
+    """Recent runs; `?to_rate=1` gives the imported runs still waiting for effort and knee pain."""
+    if request.args.get("to_rate") in ("1", "true"):
+        return ok(service.runs_to_rate())
     limit = request.args.get("limit", type=int) or 50
     return ok(service.list_runs(max(1, min(limit, 500))))
+
+
+IMPORT_MAX = 100
+
+
+def _import_item(raw) -> dict:
+    item = require_object(raw)
+    return {
+        "external_id": parse_str(item, "external_id", required=True, max_len=100),
+        "started_at": parse_datetime(item, "started_at", required=True),
+        "distance_m": parse_int(item, "distance_m", required=True, min_value=0, max_value=100000),
+        "duration_s": parse_int(item, "duration_s", required=True, min_value=30, max_value=24 * 3600),
+        "avg_hr": parse_int(item, "avg_hr", min_value=30, max_value=250),
+    }
+
+
+@bp.post("/runs/import")
+@require_auth
+def import_runs():
+    """Running workouts from Apple Health, sent by the iPhone. Per item a status: created,
+    merged, exists, duplicate, skipped or invalid; one bad item never stops the rest."""
+    body = require_object(request.get_json(silent=True))
+    raw = body.get("runs")
+    if not isinstance(raw, list):
+        return fail("validation_error", "'runs' must be a list", 400)
+    if len(raw) > IMPORT_MAX:
+        return fail("validation_error", f"At most {IMPORT_MAX} runs per import", 400)
+    items, invalid = [], []
+    for entry in raw:
+        try:
+            items.append(_import_item(entry))
+        except ValidationError as exc:
+            ext = entry.get("external_id") if isinstance(entry, dict) else None
+            invalid.append({"external_id": ext, "status": "invalid", "reason": str(exc), "run": None})
+    out = service.import_runs(items)
+    out["results"] += invalid
+    out["invalid"] = len(invalid)
+    return ok(out)
 
 
 @bp.post("/runs")

@@ -233,7 +233,7 @@ struct TrainingMoveView: View {
                 let result = try await store.move(session, to: day.date)
                 // Warnings for the new day ride along with the warning mark; they never undo the move.
                 let text = TrainingFormat.moveMessage(result.session.title, to: result.session.date, warnings: result.warnings)
-                onMoved(ToastMessage(text: text, isError: !result.warnings.isEmpty))
+                onMoved(.long(text, isError: !result.warnings.isEmpty))
             } catch is CancellationError {
             } catch APIError.signedOut {
             } catch {

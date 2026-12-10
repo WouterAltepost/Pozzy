@@ -121,7 +121,15 @@ async function logRun(body) {
   if (!out) return
   success()
   emit('close')
-  toast.success(`Run logged: ${km(out.distance_m)} km in ${duration(out.duration_s)}, ${pace(out.pace_s_per_km)} /km`)
+  const logged = `Run logged: ${km(out.distance_m)} km in ${duration(out.duration_s)}, ${pace(out.pace_s_per_km)} /km`
+  // A run on another day moves its session there; say so, with any rule it now breaks.
+  const warnings = (out.warnings || []).map((w) => w.message)
+  if (!out.moved_from) {
+    toast.success(logged)
+    return
+  }
+  const moved = `${out.session_title || 'The session'} moved from ${formatDay(out.moved_from)} to ${formatDay(out.date)}.`
+  toast.show(`${logged}. ${moved}${warnings.length ? ' ' + warnings.join(' ') : ''}`, 'neutral', warnings.length ? 8000 : 5000)
 }
 
 async function hold(hint) {

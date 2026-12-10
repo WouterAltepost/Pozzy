@@ -44,12 +44,15 @@ struct SignedInRoot: View {
     @State private var habits: HabitsStore
     @State private var areas: AreasStore
     @State private var reviewToday: ReviewTodayStore
+    @State private var trainingHealth: TrainingHealthStore
+    @Environment(\.scenePhase) private var scenePhase
 
     init(api: API) {
         self.api = api
         _habits = State(initialValue: HabitsStore(api: api))
         _areas = State(initialValue: AreasStore(api: api))
         _reviewToday = State(initialValue: ReviewTodayStore(api: api))
+        _trainingHealth = State(initialValue: TrainingHealthStore(api: api))
     }
 
     var body: some View {
@@ -58,6 +61,13 @@ struct SignedInRoot: View {
             .environment(habits)
             .environment(areas)
             .environment(reviewToday)
+            .environment(trainingHealth)
             .task { await areas.load() }
+            // Runs from Apple Health on launch and whenever the app comes to the front (at most
+            // once a minute), when the import is switched on.
+            .task { await trainingHealth.importIfDue() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Task { await trainingHealth.importIfDue() } }
+            }
     }
 }

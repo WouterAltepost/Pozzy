@@ -180,4 +180,88 @@ nonisolated enum TrainingFormat {
         guard !warnings.isEmpty else { return moved }
         return "\(moved). " + warnings.map(\.message).joined(separator: " ")
     }
+
+    // MARK: - Runs that move a session
+
+    /// "Wed" when `day` is in the same week as `other`, else "Wed 2 Dec".
+    static func weekday(_ day: Day, near other: Day) -> String {
+        day.monday == other.monday ? HabitFormat.weekdays[day.weekdayIndex] : self.day(day)
+    }
+
+    /// Sentences for a toast: one stays bare like the other toasts ("Run deleted"); more get
+    /// their full stops.
+    static func sentences(_ parts: [String]) -> String {
+        let trimmed = parts.map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 }.filter { !$0.isEmpty }
+        guard trimmed.count > 1 else { return trimmed.first ?? "" }
+        return trimmed.joined(separator: ". ") + "."
+    }
+
+    /// After a run logged by hand: what it was, where its session came from, the knee hint and
+    /// the rule warnings on the new day.
+    /// "Run logged: 5 km in 30:00. Easy run + strides moved from Wed 16 Dec to Wed 9 Dec. ..."
+    static func loggedMessage(_ run: TrainingRun) -> String {
+        var parts = ["Run logged: \(km(run.distanceM)) in \(duration(run.durationS))"]
+        if let from = run.movedFrom {
+            parts.append("\(run.sessionTitle ?? "The session") moved from \(weekday(from, near: run.date)) to \(weekday(run.date, near: from))")
+        }
+        if let knee = run.kneePain, knee >= 4 {
+            parts.append("Knee \(knee)/10: the next longer run gets a hint")
+        }
+        return sentences(parts + run.ruleWarnings.map(\.message))
+    }
+
+    /// After counting an extra run for a session (attach).
+    /// "Tue 4 km now counts for Long run, moved from Sun to Tue. Pull is on Tue too: ..."
+    static func attachMessage(_ run: TrainingRun, session: TrainingSession) -> String {
+        var first = "\(weekday(run.date, near: session.plannedDate)) \(km(run.distanceM)) now counts for \(session.title)"
+        if let from = run.movedFrom {
+            first += ", moved from \(weekday(from, near: run.date)) to \(weekday(run.date, near: from))"
+        }
+        return sentences([first] + run.ruleWarnings.map(\.message))
+    }
+
+    // MARK: - Apple Health import
+
+    /// The toast after an import that brought runs, nil when nothing is new. Days are weekdays
+    /// within this week. "Imported Thu 4.1 km, counted for Easy run (moved from Wed)", with the
+    /// rule warnings after it.
+    static func importMessage(_ response: TrainingImportResponse, today: Day) -> String? {
+        let fresh = response.newRuns
+        guard !fresh.isEmpty else { return nil }
+        let lines = fresh.compactMap { result -> String? in
+            guard let run = result.run else { return nil }
+            var line = "\(weekday(run.date, near: today)) \(km(run.distanceM))"
+            if result.status == .merged {
+                line += ", matched with the run you logged"
+            } else if let title = run.sessionTitle {
+                line += ", counted for \(title)"
+                if let from = run.movedFrom { line += " (moved from \(weekday(from, near: run.date)))" }
+            } else {
+                line += " as an extra run"
+            }
+            return line
+        }
+        let head = lines.count == 1 ? "Imported \(lines[0])" : "Imported \(lines.count) runs: " + lines.joined(separator: "; ")
+        var seen = Set<String>()
+        let warnings = fresh.flatMap { $0.run?.ruleWarnings ?? [] }.map(\.message).filter { seen.insert($0).inserted }
+        return sentences([head] + warnings)
+    }
+
+    /// One line about an import for Settings: "2 new, 1 already in Pozzy, 1 skipped".
+    static func importSummary(_ response: TrainingImportResponse) -> String {
+        let fresh = response.created + response.merged
+        let known = response.exists + response.duplicate
+        guard fresh + known + response.skipped + response.invalid > 0 else { return "No new runs in Apple Health" }
+        var parts: [String] = []
+        parts.append(fresh == 0 ? "No new runs" : "\(fresh) new")
+        if known > 0 { parts.append("\(known) already in Pozzy") }
+        if response.skipped > 0 { parts.append("\(response.skipped) skipped") }
+        if response.invalid > 0 { parts.append("\(response.invalid) not readable") }
+        return parts.joined(separator: ", ")
+    }
+
+    /// The Today card's line for a run to rate: "5:59 /km · Easy run + strides".
+    static func rateLine(_ run: TrainingRun) -> String {
+        "\(duration(run.durationS)) · \(pace(run.paceSPerKm)) · \(run.sessionTitle ?? "Extra run")"
+    }
 }

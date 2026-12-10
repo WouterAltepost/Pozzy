@@ -23,6 +23,13 @@ INFOPLIST_KEY_UILaunchScreen_Generation = YES
 INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait
 TARGETED_DEVICE_FAMILY = 1
 
+// Apple Health, read only: Locked In imports running workouts (plan 0d step 4). The app asks
+// for no write types; the update string is only there because the App Store Connect upload
+// check may ask any HealthKit app for it, and it says so.
+CODE_SIGN_ENTITLEMENTS = Config/Pozzy.entitlements
+INFOPLIST_KEY_NSHealthShareUsageDescription = Pozzy reads your runs from Apple Health to log them in Locked In.
+INFOPLIST_KEY_NSHealthUpdateUsageDescription = Pozzy does not write to Apple Health. It only reads your runs.
+
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
 ENABLE_PREVIEWS = YES

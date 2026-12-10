@@ -81,6 +81,19 @@
   .quote { font-style: normal; color: #15171C; }
   .words p { margin-bottom: 0.6mm; }
   .words .k { display: inline-block; width: 24mm; color: #6B7080; font-size: 8pt; }
+
+  .training { break-inside: avoid; }
+  .training .sub { font-size: 8.4pt; margin: -1.4mm 0 2.4mm; }
+  .tiles.small { margin-top: 0; margin-bottom: 2.6mm; }
+  .tiles.small .value { font-size: 13pt; }
+  .tiles.small .line { font-size: 7.4pt; }
+  .tiles.small .tile:first-child { flex: 1.5; }
+  .tiles.small .value.high { color: #B42318; }
+  table.runs { width: 100%; border-collapse: collapse; margin: 1mm 0 2mm; font-size: 8.2pt; }
+  .runs th { font-size: 7.2pt; font-weight: 500; color: #8A8F9C; text-align: right; padding: 0 0 1.2mm; }
+  .runs td { padding: 1.1mm 0; border-top: 0.6pt solid #EEF0F4; text-align: right; }
+  .runs th.left, .runs td.left { text-align: left; }
+  .runs td.high { color: #B42318; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -177,6 +190,43 @@
     {% endif %}
   </div>
   {% endfor %}
+
+  {% if training %}
+  <div class="training">
+    <h2>{{ training.title }}</h2>
+    {% if training.upcoming %}
+      <p>{{ training.race_line }}</p>
+      {% if training.next_line %}<p class="small muted">{{ training.next_line }}</p>{% endif %}
+      {{ paragraphs(text.training) }}
+    {% else %}
+      {% if training.sub %}<div class="sub muted">{{ training.sub }}</div>{% endif %}
+      <div class="tiles small">
+        {% for label, value, line in training.tiles %}
+        <div class="tile"><div class="label">{{ label }}</div><div class="value num {{ 'high' if loop.last and training.knee_high }}">{{ value }}</div><div class="line">{{ line }}</div></div>
+        {% endfor %}
+      </div>
+      {{ paragraphs(text.training) }}
+      {% if training.runs %}
+      <table class="runs">
+        <thead><tr><th class="left">Day</th><th class="left">Run</th><th>Km</th><th>Time</th><th>Pace</th><th>Effort</th><th>Knee</th></tr></thead>
+        <tbody>
+          {% for r in training.runs %}
+          <tr>
+            <td class="left">{{ r.day }}</td><td class="left">{{ r.session }}</td>
+            <td class="num">{{ r.km }}</td><td class="num">{{ r.time }}</td><td class="num">{{ r.pace }}/km</td>
+            <td class="num">{{ r.effort if r.effort is not none else "" }}</td>
+            <td class="num {{ 'high' if r.knee_high }}">{{ r.knee if r.knee is not none else "" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+      {% for n in training.notes %}<p class="small muted">{{ n }}</p>{% endfor %}
+      {% if training.pred_line %}<p class="small muted">{{ training.pred_line }}</p>{% endif %}
+      {% if training.next_line %}<p class="small muted">{{ training.next_line }}</p>{% endif %}
+    {% endif %}
+  </div>
+  {% endif %}
 
   {% if text.what_worked or text.what_got_in_the_way %}
   <div class="cols block">
