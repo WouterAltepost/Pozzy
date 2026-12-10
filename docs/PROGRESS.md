@@ -1,6 +1,6 @@
 # Pozzy progress
 
-## L1 step 4: Apple Health import and the report block, 2026-12-09 (built and tested, not committed or deployed)
+## L1 step 4: Apple Health import and the report block, 2026-12-09 to 12-10 (deployed ab11abd; TestFlight build 202612101107)
 
 Design in plan 0d "Step 4". The server decides everything about an imported run; the iPhone only reads Health and sends.
 - API: `POST /api/training/runs/import` (created, merged, exists, duplicate, skipped, invalid per item), `POST /sessions/<id>/attach`, `GET /runs?to_rate=1`. A run without a session counts for that day's run session, else the run session missed earlier that week (it moves to the run's day); runs before or after the block tick Run. Logged and imported runs return `moved_from` and the rule warnings.
@@ -9,9 +9,11 @@ Design in plan 0d "Step 4". The server decides everything about an imported run;
 - Web: logging a run that moves its session shows the move and warnings. `npm run build` clean.
 - Tests: 295 API tests pass.
 
-Not verified: real HealthKit data from Strava on a device (the Simulator cannot hold workouts; the real permission sheet and query were checked there), the App ID's HealthKit capability (automatic signing should add it at the TestFlight upload). Web has no attach and no rate card yet.
+Deployed 2026-12-10: api and web at ab11abd, health ok, the new routes answer 401 without a token, `/locked-in` serves. Automatic signing added HealthKit to the App ID; build 202612101107 uploaded. A read of the week 50 preview on production was blocked by the permission check (tests cover it).
 
-Next: commit, push (deploys api and web), TestFlight, then Wouter connects Apple Health from Locked In and checks his first Strava run comes in. L1 is done after his first full week (14 to 20 Dec).
+Not verified: real HealthKit data from Strava on a device (the Simulator cannot hold workouts; the real permission sheet and query were checked there). Web has no attach and no rate card yet.
+
+Next (Wouter): install build 202612101107, connect Apple Health from the Locked In card, check the first Strava run comes in and rate it. The week 50 report on Mon 14 Dec should carry the Locked In preview. L1 is done after his first full week (14 to 20 Dec).
 
 ## L1 Project Locked In, steps 1 to 3, 2026-12-09 (migration applied, plan created, deployed b554193; TestFlight build 202612091940)
 
